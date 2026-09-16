@@ -1,0 +1,24 @@
+@host = http://localhost:5082
+@baseUrl = {{host}}/usedcarsapi/v1
+@personId = 06000000-0000-0000-0000-000000000000
+@carId = 00000000-0100-0000-0000-000000000000
+@tDriveId = 50df1fbc-c915-4ce4-8d3e-168fe3013e03
+
+GET {{baseUrl}}/tdrives
+Accept: application/json
+
+### UTC uses the Z suffix.
+POST {{baseUrl}}/tdrives
+Content-Type: application/json
+
+{
+  "id": "{{tDriveId}}",
+  "personId": "{{personId}}",
+  "carId": "{{carId}}",
+  "start": "2026-10-20T12:00:00Z",
+  "isCompleted": false
+}
+
+###
+GET {{baseUrl}}/people/{{personId}}/test-drive-cars
+Accept: application/json

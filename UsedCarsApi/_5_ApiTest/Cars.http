@@ -1,0 +1,24 @@
+@host = http://localhost:5082
+@baseUrl = {{host}}/usedcarsapi/v1
+@personId = 06000000-0000-0000-0000-000000000000
+@carId = 00000000-0100-0000-0000-000000000000
+
+GET {{baseUrl}}/cars
+Accept: application/json
+
+###
+POST {{baseUrl}}/cars
+Content-Type: application/json
+
+{
+  "id": "{{carId}}",
+  "manufacturer": "Fiat",
+  "model": "500e",
+  "price": 28500,
+  "imageUrls": [],
+  "personId": "{{personId}}"
+}
+
+###
+GET {{baseUrl}}/people/{{personId}}/cars
+Accept: application/json
