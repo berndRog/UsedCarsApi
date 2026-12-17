@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AwesomeAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
    private const string PeopleUrl = "/usedcarsapi/v1/people";
    private const string CarsUrl = "/usedcarsapi/v1/cars";
    private const string TDrivesUrl = "/usedcarsapi/v1/tdrives";
+   private const string ListItemsUrl = TDrivesUrl + "/list-items";
    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
    [Fact]
@@ -124,7 +126,7 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
    [Fact]
    public async Task CreateAsync_otherCarSameTime_isAllowed() {
       var (person, car) = await CreateReferencesAsync();
-      var otherCar = await CreateCarAsync(person.Id);
+      var otherCar = await CreateCarAsync(person.Id, "Opel", "Mokka");
       await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
 
       var response = await PostTDriveAsync(person.Id, otherCar.Id, At("15:00"));
@@ -171,9 +173,44 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       stored.Should().Be(drive);
    }
 
+   [Fact]
+   public async Task GetListItemsAsync_emptyDatabase_returnsEmptyList() {
+      var items = await Client.GetFromJsonAsync<List<TDriveListItemDto>>(ListItemsUrl, _ct);
+
+      items.Should().BeEmpty();
+   }
+
+   [Fact]
+   public async Task GetListItemsAsync_returnsNamesOpenFirstThenStart() {
+      var (ada, golf) = await CreateReferencesAsync();
+      var grace = await CreatePersonAsync("Grace", "Hopper");
+      var mokka = await CreateCarAsync(grace.Id, "Opel", "Mokka");
+      var done = await CreateTDriveAsync(ada.Id, golf.Id, At("09:00"), isCompleted: true);
+      var late = await CreateTDriveAsync(ada.Id, golf.Id, At("17:00"));
+      var early = await CreateTDriveAsync(grace.Id, mokka.Id, At("10:00"));
+
+      var items = await Client.GetFromJsonAsync<List<TDriveListItemDto>>(ListItemsUrl, _ct);
+
+      items.Should().Equal(
+         new TDriveListItemDto(early.Id, "Grace Hopper", "Opel Mokka", At("10:00"), false),
+         new TDriveListItemDto(late.Id, "Ada Lovelace", "Volkswagen Golf", At("17:00"), false),
+         new TDriveListItemDto(done.Id, "Ada Lovelace", "Volkswagen Golf", At("09:00"), true)
+      );
+   }
+
+   [Fact]
+   public async Task GetListItemsAsync_startIsUtcWithZ() {
+      var (person, car) = await CreateReferencesAsync();
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+
+      using var json = await Client.GetFromJsonAsync<JsonDocument>(ListItemsUrl, _ct);
+
+      json!.RootElement[0].GetProperty("start").GetString().Should().Be("2026-10-20T15:00:00Z");
+   }
+
    private async Task<(PersonDto Person, CarDto Car)> CreateReferencesAsync() {
       var person = await CreatePersonAsync("Ada", "Lovelace");
-      return (person, await CreateCarAsync(person.Id));
+      return (person, await CreateCarAsync(person.Id, "Volkswagen", "Golf"));
    }
 
    private async Task<PersonDto> CreatePersonAsync(string firstName, string lastName) {
@@ -183,8 +220,8 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       return (await response.Content.ReadFromJsonAsync<PersonDto>(_ct))!;
    }
 
-   private async Task<CarDto> CreateCarAsync(Guid personId) {
-      var request = new CarDto(Guid.NewGuid(), "Volkswagen", "Golf", 42_500, [], personId);
+   private async Task<CarDto> CreateCarAsync(Guid personId, string manufacturer, string model) {
+      var request = new CarDto(Guid.NewGuid(), manufacturer, model, 42_500, [], personId);
       var response = await Client.PostAsJsonAsync(CarsUrl, request, _ct);
       response.EnsureSuccessStatusCode();
       return (await response.Content.ReadFromJsonAsync<CarDto>(_ct))!;
@@ -242,4 +279,5 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
  * - Eine Ablehnung liefert 409 mit code und freeFrom in UTC.
  * - Andere Autos stören nicht. Abgeschlossene Probefahrten zählen mit.
  * - Beim Ändern zählt die eigene Probefahrt nicht.
+ * - /tdrives/list-items liefert die Namen von Fahrer und Auto in jeder Zeile.
  */

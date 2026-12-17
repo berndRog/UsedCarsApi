@@ -31,15 +31,10 @@ public sealed class PeopleController(
    /// </remarks>
    /// <param name="ct">Cancels the operation when the client disconnects.</param>
    /// <response code="200">All stored people.</response>
-   /// <response code="500">The people could not be read.</response>
    [HttpGet(Name = "People_GetAll")]
    [ProducesResponseType(
       typeof(IReadOnlyList<PersonDto>), StatusCodes.Status200OK,
       MediaTypeNames.Application.Json
-   )]
-   [ProducesResponseType(
-      typeof(ProblemDetails), StatusCodes.Status500InternalServerError,
-      MediaTypeNames.Application.ProblemJson
    )]
    public async Task<ActionResult<IReadOnlyList<PersonDto>>> GetAllAsync(
       CancellationToken ct
@@ -57,15 +52,10 @@ public sealed class PeopleController(
    /// </remarks>
    /// <param name="ct">Cancels the operation when the client disconnects.</param>
    /// <response code="200">The number of people as a JSON number.</response>
-   /// <response code="500">The people could not be counted.</response>
    [HttpGet("count", Name = "People_Count")]
    [ProducesResponseType(
       typeof(int), StatusCodes.Status200OK,
       MediaTypeNames.Application.Json
-   )]
-   [ProducesResponseType(
-      typeof(ProblemDetails), StatusCodes.Status500InternalServerError,
-      MediaTypeNames.Application.ProblemJson
    )]
    public async Task<ActionResult<int>> CountAsync(
       CancellationToken ct

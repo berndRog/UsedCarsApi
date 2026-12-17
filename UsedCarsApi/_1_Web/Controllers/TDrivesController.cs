@@ -38,6 +38,26 @@ public sealed class TDrivesController(
       return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Returns all test drives as list rows ready for display.</summary>
+   /// <remarks>
+   /// Each row contains the full name of the driver and the display name of the
+   /// car. Open test drives come first, each group sorted by start. The list is
+   /// empty if no test drive is stored.
+   /// </remarks>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">All test drives as list rows.</response>
+   [HttpGet("list-items", Name = "TDrives_GetListItems")]
+   [ProducesResponseType(
+      typeof(IReadOnlyList<TDriveListItemDto>), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   public async Task<ActionResult<IReadOnlyList<TDriveListItemDto>>> GetListItemsAsync(
+      CancellationToken ct
+   ) {
+      var result = await readModel.SelectListItemsAsync(ct);
+      return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
+   }
+
    /// <summary>Returns the number of stored test drives.</summary>
    /// <param name="ct">Cancels the operation when the client disconnects.</param>
    /// <response code="200">The number of test drives as a JSON number.</response>
@@ -209,6 +229,7 @@ public sealed class TDrivesController(
  * ----------------------
  * - TDrive wird als eigene REST-Ressource und nicht als versteckte Join-Tabelle behandelt.
  * - Start wird im JSON-Vertrag als UTC-Zeitpunkt mit Z übertragen.
+ * - /tdrives/list-items liefert die Namen von Fahrer und Auto in jeder Zeile.
  * - 409 mit code und freeFrom erlaubt dem Client eine genaue Meldung, ohne den
  *   Text der Antwort zu lesen.
  */

@@ -40,6 +40,29 @@ public sealed class CarsController(
       return ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Returns all cars as list rows ready for display.</summary>
+   /// <remarks>
+   /// Each row contains the display name, the first image, the price and the
+   /// full name of the seller. The list is sorted by manufacturer and model. It
+   /// is empty if no car is stored.
+   /// </remarks>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">All cars as list rows with absolute image URLs.</response>
+   [HttpGet("list-items", Name = "Cars_GetListItems")]
+   [ProducesResponseType(
+      typeof(IReadOnlyList<CarListItemDto>), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   public async Task<ActionResult<IReadOnlyList<CarListItemDto>>> GetListItemsAsync(
+      CancellationToken ct
+   ) {
+      var result = await readModel.SelectListItemsAsync(ct);
+      if (result.IsSuccess)
+         return Ok(result.Value.Select(Request.WithAbsolutePrimaryImageUrl).ToList());
+
+      return ToError(result.Error.Status, result.Error);
+   }
+
    /// <summary>Returns the number of stored cars.</summary>
    /// <param name="ct">Cancels the operation when the client disconnects.</param>
    /// <response code="200">The number of cars as a JSON number.</response>
@@ -233,5 +256,7 @@ public sealed class CarsController(
  * - Fahrzeugdaten und Bild-URLs werden zusammen als JSON gespeichert.
  * - Die Bilder selbst lädt der Client vorher über POST /images hoch.
  * - Die Antwort ergänzt Schema und Host der aktuellen Anfrage.
+ * - /cars/list-items liefert fertige Zeilen für die Liste der App. Den Namen
+ *   des Verkäufers verbindet der Server.
  * - Route-Ids bestimmen die Ressource und nicht eine möglicherweise abweichende Body-Id.
  */

@@ -6,6 +6,10 @@
 GET {{baseUrl}}/cars
 Accept: application/json
 
+### List rows: display name, first image and seller name, joined by the server
+GET {{baseUrl}}/cars/list-items
+Accept: application/json
+
 ### Read the car created in Images.http and capture its image URLs
 GET {{baseUrl}}/cars/{{carId}}
 Accept: application/json

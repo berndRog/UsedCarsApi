@@ -22,6 +22,9 @@ internal static class ImageUrls {
             .Select(path => request.ToAbsoluteImageUrl(path))
             .ToList()
       };
+
+   public static CarListItemDto WithAbsolutePrimaryImageUrl(this HttpRequest request, CarListItemDto item) =>
+      item with { PrimaryImageUrl = request.ToAbsoluteImageUrl(item.PrimaryImageUrl) };
 }
 
 /*
@@ -30,5 +33,5 @@ internal static class ImageUrls {
  * - Der relative Pfad in der Datenbank gilt für jede Adresse des Servers.
  * - Die Web-Schicht ergänzt den Host, weil sie die aktuelle Anfrage kennt.
  * - Personen und Autos verwenden dieselbe Umrechnung, auch in den
- *   Beziehungsabfragen unter /people/{id}.
+ *   Beziehungsabfragen unter /people/{id} und in der Liste /cars/list-items.
  */

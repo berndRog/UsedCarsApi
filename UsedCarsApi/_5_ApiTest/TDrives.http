@@ -7,6 +7,10 @@
 GET {{baseUrl}}/tdrives
 Accept: application/json
 
+### List rows with driver and car names; open test drives first, then by start
+GET {{baseUrl}}/tdrives/list-items
+Accept: application/json
+
 ### Book the car at 15:00. UTC uses the Z suffix.
 POST {{baseUrl}}/tdrives
 Content-Type: application/json

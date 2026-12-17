@@ -16,6 +16,7 @@ public sealed class CarsControllerE2eT : TestBaseEndToEnd {
    private const string PeopleUrl = "/usedcarsapi/v1/people";
    private const string CarsUrl = "/usedcarsapi/v1/cars";
    private const string TDrivesUrl = "/usedcarsapi/v1/tdrives";
+   private const string ListItemsUrl = CarsUrl + "/list-items";
    private readonly CancellationToken _ct = TestContext.Current.CancellationToken;
 
    [Fact]
@@ -172,6 +173,73 @@ public sealed class CarsControllerE2eT : TestBaseEndToEnd {
    }
 
    [Fact]
+   public async Task GetListItemsAsync_emptyDatabase_returnsEmptyList() {
+      var items = await Client.GetFromJsonAsync<List<CarListItemDto>>(ListItemsUrl, _ct);
+
+      items.Should().BeEmpty();
+   }
+
+   [Fact]
+   public async Task GetListItemsAsync_returnsSellerNameSortedByManufacturerAndModel() {
+      var ada = await CreatePersonAsync();
+      var grace = await CreatePersonAsync("Grace", "Hopper");
+      var passat = await CreateCarAsync(ada.Id, "Passat");
+      var golf = await CreateCarAsync(ada.Id, "Golf");
+      var opel = await CreateCarAsync(grace.Id, "Mokka", manufacturer: "Opel");
+
+      var items = await Client.GetFromJsonAsync<List<CarListItemDto>>(ListItemsUrl, _ct);
+
+      items.Should().Equal(
+         new CarListItemDto(opel.Id, "Opel Mokka", null, 42_500, "Grace Hopper"),
+         new CarListItemDto(golf.Id, "Volkswagen Golf", null, 42_500, "Ada Lovelace"),
+         new CarListItemDto(passat.Id, "Volkswagen Passat", null, 42_500, "Ada Lovelace")
+      );
+   }
+
+   [Fact]
+   public async Task GetListItemsAsync_primaryImageFollowsChangedOrder() {
+      var person = await CreatePersonAsync();
+      var first = await UploadImageAsync();
+      var second = await UploadImageAsync();
+      var car = await CreateCarAsync(person.Id, "Golf", [first, second]);
+
+      var before = await Client.GetFromJsonAsync<List<CarListItemDto>>(ListItemsUrl, _ct);
+      await UpdateCarAsync(car with { ImageUrls = [second, first] });
+      var after = await Client.GetFromJsonAsync<List<CarListItemDto>>(ListItemsUrl, _ct);
+
+      before.Should().ContainSingle().Which.PrimaryImageUrl.Should().Be(first);
+      after.Should().ContainSingle().Which.PrimaryImageUrl.Should().Be(second);
+   }
+
+   [Fact]
+   public async Task GetListItemsAsync_imageUrlUsesCurrentRequestHost() {
+      var person = await CreatePersonAsync();
+      var url = await UploadImageAsync();
+      await CreateCarAsync(person.Id, "Golf", [url]);
+      using var lanClient = Factory.CreateClient(new() {
+         BaseAddress = new Uri("https://192.168.1.55:5082")
+      });
+
+      var items = await lanClient.GetFromJsonAsync<List<CarListItemDto>>(ListItemsUrl, _ct);
+
+      items.Should().ContainSingle().Which.PrimaryImageUrl
+         .Should().Be($"https://192.168.1.55:5082{new Uri(url).AbsolutePath}");
+   }
+
+   [Fact]
+   public async Task CreateAsync_emptyManufacturer_returnsDomainCode() {
+      var person = await CreatePersonAsync();
+
+      var response = await Client.PostAsJsonAsync(
+         CarsUrl, NewCar(person.Id) with { Manufacturer = "" }, _ct
+      );
+
+      response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+      var problem = await ReadProblemAsync(response);
+      problem.GetProperty("code").GetString().Should().Be("car.manufacturer_required");
+   }
+
+   [Fact]
    public async Task CreateAsync_unknownSeller_returnsBadRequest() {
       var response = await Client.PostAsJsonAsync(
          CarsUrl, NewCar(Guid.NewGuid()), _ct
@@ -222,11 +290,13 @@ public sealed class CarsControllerE2eT : TestBaseEndToEnd {
    private async Task<CarDto> CreateCarAsync(
       Guid personId,
       string model,
-      IReadOnlyList<string>? imageUrls = null
+      IReadOnlyList<string>? imageUrls = null,
+      string manufacturer = "Volkswagen"
    ) {
-      var response = await Client.PostAsJsonAsync(
-         CarsUrl, NewCar(personId) with { Model = model, ImageUrls = imageUrls ?? [] }, _ct
-      );
+      var request = NewCar(personId) with {
+         Manufacturer = manufacturer, Model = model, ImageUrls = imageUrls ?? []
+      };
+      var response = await Client.PostAsJsonAsync(CarsUrl, request, _ct);
       response.StatusCode.Should().Be(HttpStatusCode.Created);
       return (await response.Content.ReadFromJsonAsync<CarDto>(_ct))!;
    }
@@ -261,4 +331,5 @@ public sealed class CarsControllerE2eT : TestBaseEndToEnd {
  * - PUT ersetzt die Bildliste vollständig. Bilddateien bleiben liegen.
  * - Eine einzige ungültige URL lässt den ganzen Datensatz unverändert.
  * - Auch die Beziehungsabfragen unter /people/{id} liefern absolute URLs.
+ * - /cars/list-items liefert Verkäufer und Hauptbild fertig für die Liste.
  */

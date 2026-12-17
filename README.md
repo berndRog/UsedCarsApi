@@ -32,13 +32,30 @@ All routes are relative to `/usedcarsapi/v1`.
 | PUT | `/people/{id}` | JSON with optional `imageUrl` | `200` with the updated person |
 | DELETE | `/people/{id}` | | `204`, with the image file retained |
 | GET | `/cars`, `/cars/count`, `/cars/{id}` | | `200` |
+| GET | `/cars/list-items` | | `200` with list rows including the seller name |
 | POST | `/cars` | JSON with optional `imageUrls` | `201` with the created car |
 | PUT | `/cars/{id}` | JSON with optional `imageUrls` | `200` with the updated car |
 | DELETE | `/cars/{id}` | | `204`, with the image files retained |
 | GET | `/tdrives`, `/tdrives/count`, `/tdrives/{id}` | | `200` |
+| GET | `/tdrives/list-items` | | `200` with list rows including driver and car names |
 | POST | `/tdrives` | JSON | `201` with the created test drive |
 | PUT | `/tdrives/{id}` | JSON | `200` with the updated test drive |
 | DELETE | `/tdrives/{id}` | | `204` |
+
+### List rows
+
+The app shows lists that combine several tables. The server joins the tables
+in one SQL statement per list, so the client sends no further requests.
+
+| Endpoint | Fields of a row | Sort order |
+|---|---|---|
+| `GET /cars/list-items` | `id`, `displayName`, `primaryImageUrl?`, `price?`, `sellerFullName?` | manufacturer, model |
+| `GET /tdrives/list-items` | `id`, `driverFullName`, `carDisplayName`, `start`, `isCompleted` | open first, then start |
+
+`displayName` is manufacturer and model, a full name is first and last name.
+`primaryImageUrl` is the image with the lowest position as an absolute URL for
+the current request, or `null` if the car has no image. `start` is UTC with
+`Z`. `GET /cars` and `GET /tdrives` remain unchanged.
 
 ### Images
 

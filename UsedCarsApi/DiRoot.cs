@@ -44,6 +44,8 @@ public static class DiRoot {
                + "ProblemDetails. The property code identifies the error."
          });
 
+         options.SupportNonNullableReferenceTypes();
+
          // Include XML documentation when the compiler generated the XML file.
          var xmlFile = $"{typeof(Program).Assembly.GetName().Name}.xml";
          var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
