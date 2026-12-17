@@ -80,20 +80,151 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       response.StatusCode.Should().Be(HttpStatusCode.Conflict);
    }
 
-   private async Task<(PersonDto Person, CarDto Car)> CreateReferencesAsync() {
-      var personRequest = new PersonDto(
-         Guid.NewGuid(), "Ada", "Lovelace", null, null, null
-      );
-      var personResponse = await Client.PostAsJsonAsync(PeopleUrl, personRequest, _ct);
-      var person = (await personResponse.Content.ReadFromJsonAsync<PersonDto>(_ct))!;
+   // Table 5.1: one drive booked at 15:00.
+   [Theory]
+   [InlineData("14:29", null)]
+   [InlineData("14:30", "15:31")]
+   [InlineData("15:00", "15:31")]
+   [InlineData("15:30", "15:31")]
+   [InlineData("15:31", null)]
+   public async Task CreateAsync_oneBooking_appliesGap(string start, string? freeFrom) {
+      var (person, car) = await CreateReferencesAsync();
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
 
-      var carRequest = new CarDto(
-         Guid.NewGuid(), "Volkswagen", "Golf", 42_500, [], person.Id
-      );
-      var carResponse = await Client.PostAsJsonAsync(CarsUrl, carRequest, _ct);
-      var car = (await carResponse.Content.ReadFromJsonAsync<CarDto>(_ct))!;
-      return (person, car);
+      var response = await PostTDriveAsync(person.Id, car.Id, At(start));
+
+      if (freeFrom is null)
+         response.StatusCode.Should().Be(HttpStatusCode.Created);
+      else
+         await AssertCarBookedAsync(response, freeFrom);
    }
+
+   [Fact]
+   public async Task CreateAsync_twoBookingsInARow_returnsFreeFromAfterBoth() {
+      var (person, car) = await CreateReferencesAsync();
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+      await CreateTDriveAsync(person.Id, car.Id, At("15:31"));
+
+      var response = await PostTDriveAsync(person.Id, car.Id, At("15:10"));
+
+      await AssertCarBookedAsync(response, "16:02");
+   }
+
+   [Fact]
+   public async Task CreateAsync_sameCarOtherPerson_returnsConflict() {
+      var (person, car) = await CreateReferencesAsync();
+      var other = await CreatePersonAsync("Grace", "Hopper");
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+
+      var response = await PostTDriveAsync(other.Id, car.Id, At("15:10"));
+
+      await AssertCarBookedAsync(response, "15:31");
+   }
+
+   [Fact]
+   public async Task CreateAsync_otherCarSameTime_isAllowed() {
+      var (person, car) = await CreateReferencesAsync();
+      var otherCar = await CreateCarAsync(person.Id);
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+
+      var response = await PostTDriveAsync(person.Id, otherCar.Id, At("15:00"));
+
+      response.StatusCode.Should().Be(HttpStatusCode.Created);
+   }
+
+   [Fact]
+   public async Task CreateAsync_completedBooking_blocksAsWell() {
+      var (person, car) = await CreateReferencesAsync();
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"), isCompleted: true);
+
+      var response = await PostTDriveAsync(person.Id, car.Id, At("15:20"));
+
+      await AssertCarBookedAsync(response, "15:31");
+   }
+
+   [Fact]
+   public async Task UpdateAsync_sameStart_isAllowed() {
+      var (person, car) = await CreateReferencesAsync();
+      var drive = await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+
+      var response = await Client.PutAsJsonAsync(
+         $"{TDrivesUrl}/{drive.Id}", drive with { IsCompleted = true }, _ct
+      );
+      var actual = await response.Content.ReadFromJsonAsync<TDriveDto>(_ct);
+
+      response.StatusCode.Should().Be(HttpStatusCode.OK);
+      actual!.IsCompleted.Should().BeTrue();
+   }
+
+   [Fact]
+   public async Task UpdateAsync_intoBookedTime_returnsConflictAndKeepsDrive() {
+      var (person, car) = await CreateReferencesAsync();
+      await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+      var drive = await CreateTDriveAsync(person.Id, car.Id, At("17:00"));
+
+      var response = await Client.PutAsJsonAsync(
+         $"{TDrivesUrl}/{drive.Id}", drive with { Start = At("15:15") }, _ct
+      );
+
+      await AssertCarBookedAsync(response, "15:31");
+      var stored = await Client.GetFromJsonAsync<TDriveDto>($"{TDrivesUrl}/{drive.Id}", _ct);
+      stored.Should().Be(drive);
+   }
+
+   private async Task<(PersonDto Person, CarDto Car)> CreateReferencesAsync() {
+      var person = await CreatePersonAsync("Ada", "Lovelace");
+      return (person, await CreateCarAsync(person.Id));
+   }
+
+   private async Task<PersonDto> CreatePersonAsync(string firstName, string lastName) {
+      var request = new PersonDto(Guid.NewGuid(), firstName, lastName, null, null, null);
+      var response = await Client.PostAsJsonAsync(PeopleUrl, request, _ct);
+      response.EnsureSuccessStatusCode();
+      return (await response.Content.ReadFromJsonAsync<PersonDto>(_ct))!;
+   }
+
+   private async Task<CarDto> CreateCarAsync(Guid personId) {
+      var request = new CarDto(Guid.NewGuid(), "Volkswagen", "Golf", 42_500, [], personId);
+      var response = await Client.PostAsJsonAsync(CarsUrl, request, _ct);
+      response.EnsureSuccessStatusCode();
+      return (await response.Content.ReadFromJsonAsync<CarDto>(_ct))!;
+   }
+
+   private Task<HttpResponseMessage> PostTDriveAsync(
+      Guid personId,
+      Guid carId,
+      DateTime start,
+      bool isCompleted = false
+   ) => Client.PostAsJsonAsync(
+      TDrivesUrl, new TDriveDto(Guid.NewGuid(), personId, carId, start, isCompleted), _ct
+   );
+
+   private async Task<TDriveDto> CreateTDriveAsync(
+      Guid personId,
+      Guid carId,
+      DateTime start,
+      bool isCompleted = false
+   ) {
+      var response = await PostTDriveAsync(personId, carId, start, isCompleted);
+      response.StatusCode.Should().Be(HttpStatusCode.Created);
+      return (await response.Content.ReadFromJsonAsync<TDriveDto>(_ct))!;
+   }
+
+   // Checks the 409 body that the Android client evaluates.
+   private static async Task AssertCarBookedAsync(HttpResponseMessage response, string freeFrom) {
+      response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+      response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+      var problem = await ReadProblemAsync(response);
+      problem.GetProperty("code").GetString().Should().Be("tdrive.car_booked");
+      problem.GetProperty("detail").GetString()
+         .Should().Be("The car is already booked at this time.");
+      problem.GetProperty("freeFrom").GetString()
+         .Should().Be($"2026-10-20T{freeFrom}:00Z");
+   }
+
+   // All times in the tests lie on 2026-10-20 in UTC.
+   private static DateTime At(string time) =>
+      DateTime.SpecifyKind(DateTime.Parse($"2026-10-20T{time}:00"), DateTimeKind.Utc);
 
    private static TDriveDto NewTDrive(Guid personId, Guid carId) => new(
       Guid.NewGuid(),
@@ -103,3 +234,12 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       false
    );
 }
+
+/*
+ * Lernziele und Didaktik
+ * ----------------------
+ * - Die Tests folgen der Tabelle aus dem Auftrag: 30 Minuten Abstand pro Auto.
+ * - Eine Ablehnung liefert 409 mit code und freeFrom in UTC.
+ * - Andere Autos stören nicht. Abgeschlossene Probefahrten zählen mit.
+ * - Beim Ändern zählt die eigene Probefahrt nicht.
+ */

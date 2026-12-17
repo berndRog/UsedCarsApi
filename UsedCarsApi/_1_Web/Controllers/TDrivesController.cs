@@ -1,3 +1,4 @@
+using System.Net.Mime;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
 using UsedCarsApi._1_Web.Common;
@@ -8,6 +9,11 @@ using UsedCarsApi._3_Core.TDrives._2_Application.Dtos;
 
 namespace UsedCarsApi._1_Web.Controllers;
 
+/// <summary>Reads, creates, replaces and deletes test drives as JSON.</summary>
+/// <remarks>
+/// A test drive connects one person with one car. start is a UTC timestamp
+/// with the suffix Z, e.g. 2026-10-20T15:00:00Z.
+/// </remarks>
 [ApiVersion("1.0")]
 [Route("usedcarsapi/v{version:apiVersion}/tdrives")]
 [ApiController]
@@ -15,30 +21,96 @@ public sealed class TDrivesController(
    ITDriveReadModel readModel,
    ITDriveUseCases useCases
 ) : ControllerBase {
+
+   /// <summary>Returns all test drives.</summary>
+   /// <remarks>Open test drives come first, each group sorted by start.</remarks>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">All stored test drives.</response>
    [HttpGet(Name = "TDrives_GetAll")]
-   [ProducesResponseType(typeof(IReadOnlyList<TDriveDto>), StatusCodes.Status200OK)]
-   public async Task<ActionResult<IReadOnlyList<TDriveDto>>> GetAllAsync(CancellationToken ct) {
+   [ProducesResponseType(
+      typeof(IReadOnlyList<TDriveDto>), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   public async Task<ActionResult<IReadOnlyList<TDriveDto>>> GetAllAsync(
+      CancellationToken ct
+   ) {
       var result = await readModel.SelectAllAsync(ct);
       return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Returns the number of stored test drives.</summary>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">The number of test drives as a JSON number.</response>
    [HttpGet("count", Name = "TDrives_Count")]
-   [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
-   public async Task<ActionResult<int>> CountAsync(CancellationToken ct) {
+   [ProducesResponseType(
+      typeof(int), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   public async Task<ActionResult<int>> CountAsync(
+      CancellationToken ct
+   ) {
       var result = await readModel.CountAsync(ct);
       return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Returns one test drive.</summary>
+   /// <param name="id">UUID of the test drive.</param>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">The requested test drive.</response>
+   /// <response code="404">No test drive has this UUID. Code: tdrive.not_found.</response>
    [HttpGet("{id:guid}", Name = "TDrives_GetById")]
-   [ProducesResponseType(typeof(TDriveDto), StatusCodes.Status200OK)]
-   public async Task<ActionResult<TDriveDto>> GetByIdAsync(Guid id, CancellationToken ct) {
+   [ProducesResponseType(
+      typeof(TDriveDto), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status404NotFound,
+      MediaTypeNames.Application.ProblemJson
+   )]
+   public async Task<ActionResult<TDriveDto>> GetByIdAsync(
+      [FromRoute] Guid id,
+      CancellationToken ct
+   ) {
       var result = await readModel.FindByIdAsync(id, ct);
       return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Creates a test drive.</summary>
+   /// <remarks>
+   /// The start times of two test drives of the same car must lie more than
+   /// 30 minutes apart. Completed test drives count as well. Other cars do not
+   /// matter, even for the same person.
+   ///
+   /// If the car is booked, status 409 contains the code tdrive.car_booked and
+   /// freeFrom, the next free start time in UTC.
+   ///
+   /// Possible codes for status 400:
+   /// - tdrive.person_required, tdrive.person_not_found
+   /// - tdrive.car_required, tdrive.car_not_found
+   /// - tdrive.start_required, tdrive.start_not_utc
+   /// </remarks>
+   /// <param name="dto">The test drive to create.</param>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="201">The created test drive. Location contains its URL.</response>
+   /// <response code="400">A value is missing or invalid. Nothing was stored.</response>
+   /// <response code="409">
+   /// The UUID is already in use (tdrive.id_exists) or the car is booked
+   /// (tdrive.car_booked with freeFrom).
+   /// </response>
    [HttpPost(Name = "TDrives_Create")]
-   [Consumes("application/json")]
-   [ProducesResponseType(typeof(TDriveDto), StatusCodes.Status201Created)]
+   [Consumes(MediaTypeNames.Application.Json)]
+   [ProducesResponseType(
+      typeof(TDriveDto), StatusCodes.Status201Created,
+      MediaTypeNames.Application.Json
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status400BadRequest,
+      MediaTypeNames.Application.ProblemJson
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status409Conflict,
+      MediaTypeNames.Application.ProblemJson
+   )]
    public async Task<ActionResult<TDriveDto>> CreateAsync(
       [FromBody] TDriveDto dto,
       CancellationToken ct
@@ -46,6 +118,7 @@ public sealed class TDrivesController(
       var result = await useCases.CreateAsync(dto, ct);
       if (result.IsFailure)
          return ToError(result.Error.Status, result.Error);
+
       return CreatedAtRoute(
          "TDrives_GetById",
          new { id = result.Value.Id, version = "1" },
@@ -53,10 +126,43 @@ public sealed class TDrivesController(
       );
    }
 
+   /// <summary>Replaces the data of an existing test drive.</summary>
+   /// <remarks>
+   /// The same rule as for POST applies. The test drive itself does not count,
+   /// so a change without a new start time is always allowed.
+   ///
+   /// Status 400 uses the same codes as POST /tdrives.
+   /// </remarks>
+   /// <param name="id">UUID of the test drive to replace.</param>
+   /// <param name="dto">The complete new data of the test drive.</param>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="200">The updated test drive.</response>
+   /// <response code="400">A value is missing or invalid. The test drive is unchanged.</response>
+   /// <response code="404">No test drive has this UUID. Code: tdrive.not_found.</response>
+   /// <response code="409">
+   /// The car is booked. Code: tdrive.car_booked with freeFrom. The test drive
+   /// is unchanged.
+   /// </response>
    [HttpPut("{id:guid}", Name = "TDrives_Update")]
-   [Consumes("application/json")]
+   [Consumes(MediaTypeNames.Application.Json)]
+   [ProducesResponseType(
+      typeof(TDriveDto), StatusCodes.Status200OK,
+      MediaTypeNames.Application.Json
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status400BadRequest,
+      MediaTypeNames.Application.ProblemJson
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status404NotFound,
+      MediaTypeNames.Application.ProblemJson
+   )]
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status409Conflict,
+      MediaTypeNames.Application.ProblemJson
+   )]
    public async Task<ActionResult<TDriveDto>> UpdateAsync(
-      Guid id,
+      [FromRoute] Guid id,
       [FromBody] TDriveDto dto,
       CancellationToken ct
    ) {
@@ -64,14 +170,29 @@ public sealed class TDrivesController(
       return result.IsSuccess ? Ok(result.Value) : ToError(result.Error.Status, result.Error);
    }
 
+   /// <summary>Deletes one test drive.</summary>
+   /// <param name="id">UUID of the test drive to delete.</param>
+   /// <param name="ct">Cancels the operation when the client disconnects.</param>
+   /// <response code="204">The test drive was deleted. The response has no body.</response>
+   /// <response code="404">No test drive has this UUID. Code: tdrive.not_found.</response>
    [HttpDelete("{id:guid}", Name = "TDrives_Delete")]
    [ProducesResponseType(StatusCodes.Status204NoContent)]
-   public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken ct) {
+   [ProducesResponseType(
+      typeof(ProblemDetails), StatusCodes.Status404NotFound,
+      MediaTypeNames.Application.ProblemJson
+   )]
+   public async Task<IActionResult> DeleteAsync(
+      [FromRoute] Guid id,
+      CancellationToken ct
+   ) {
       var result = await useCases.DeleteAsync(id, ct);
       return result.IsSuccess ? NoContent() : ToError(result.Error.Status, result.Error);
    }
 
-   private ObjectResult ToError(WebErrorStatus status, DomainError error) {
+   private ObjectResult ToError(
+      WebErrorStatus status,
+      DomainError error
+   ) {
       var problem = DomainProblemDetailsFactory.FromDomainError(error, HttpContext);
       return status switch {
          WebErrorStatus.NotFound => NotFound(problem),
@@ -88,4 +209,6 @@ public sealed class TDrivesController(
  * ----------------------
  * - TDrive wird als eigene REST-Ressource und nicht als versteckte Join-Tabelle behandelt.
  * - Start wird im JSON-Vertrag als UTC-Zeitpunkt mit Z übertragen.
+ * - 409 mit code und freeFrom erlaubt dem Client eine genaue Meldung, ohne den
+ *   Text der Antwort zu lesen.
  */

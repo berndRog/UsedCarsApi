@@ -15,15 +15,8 @@ internal sealed class TDriveRepositoryEf(
       dbContext.TDrives.AnyAsync(tDrive => tDrive.PersonId == personId, ct);
    public Task<bool> ExistsByCarIdAsync(Guid carId, CancellationToken ct) =>
       dbContext.TDrives.AnyAsync(tDrive => tDrive.CarId == carId, ct);
-   public Task<bool> ExistsDuplicateAsync(
-      Guid personId,
-      Guid carId,
-      DateTime start,
-      Guid? exceptId,
-      CancellationToken ct
-   ) => dbContext.TDrives.AnyAsync(tDrive =>
-      tDrive.PersonId == personId && tDrive.CarId == carId &&
-      tDrive.Start == start && (!exceptId.HasValue || tDrive.Id != exceptId.Value), ct);
+   public async Task<IReadOnlyList<TDrive>> FindByCarIdAsync(Guid carId, CancellationToken ct) =>
+      await dbContext.TDrives.Where(tDrive => tDrive.CarId == carId).ToListAsync(ct);
    public void Add(TDrive tDrive) => dbContext.TDrives.Add(tDrive);
    public void Remove(TDrive tDrive) => dbContext.TDrives.Remove(tDrive);
 }

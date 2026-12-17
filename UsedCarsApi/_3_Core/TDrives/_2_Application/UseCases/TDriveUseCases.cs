@@ -1,5 +1,6 @@
 using UsedCarsApi._2_BuildingBlocks;
 using UsedCarsApi._2_BuildingBlocks._1_Ports;
+using UsedCarsApi._2_BuildingBlocks._3_Domain.Errors;
 using UsedCarsApi._3_Core.Cars._1_Ports;
 using UsedCarsApi._3_Core.People._1_Ports;
 using UsedCarsApi._3_Core.TDrives._1_Ports;
@@ -70,7 +71,7 @@ public sealed class TDriveUseCases(
       return Result.Success();
    }
 
-   private async Task<UsedCarsApi._2_BuildingBlocks._3_Domain.Errors.DomainError?>
+   private async Task<DomainError?>
       ValidateReferencesAsync(
          TDriveDto dto,
          Guid id,
@@ -91,9 +92,42 @@ public sealed class TDriveUseCases(
          return TDriveErrors.PersonNotFound;
       if (!await carRepository.ExistsByIdAsync(dto.CarId, ct))
          return TDriveErrors.CarNotFound;
-      if (await repository.ExistsDuplicateAsync(
-             dto.PersonId, dto.CarId, dto.Start, exceptId, ct))
-         return TDriveErrors.Duplicate;
-      return null;
+      return await CheckCarIsFreeAsync(id, dto.CarId, dto.Start, ct);
    }
+
+   // Rule: the start times of two drives of the same car lie more than
+   // 30 minutes apart. The own drive does not count when it is changed.
+   // Completed drives count as well.
+   private async Task<DomainError?>
+      CheckCarIsFreeAsync(
+         Guid id,
+         Guid carId,
+         DateTime start,
+         CancellationToken ct
+      ) {
+      var drives = await repository.FindByCarIdAsync(carId, ct);
+
+      // Sorting lets one pass skip several bookings in a row.
+      var freeFrom = start;
+      foreach (var drive in drives.Where(d => d.Id != id).OrderBy(d => d.Start)) {
+         if ((drive.Start - freeFrom).Duration() <= MinGap)
+            freeFrom = drive.Start + MinGap + TimeSpan.FromMinutes(1);
+      }
+
+      return freeFrom == start ? null : TDriveErrors.CarBooked(freeFrom);
+   }
+
+   private static readonly TimeSpan MinGap = TimeSpan.FromMinutes(30);
 }
+
+/*
+ * Lernziele und Didaktik
+ * ----------------------
+ * - Regeln, die mehrere Datensätze betreffen, prüft der Server in einem Use Case:
+ *   lesen, Regel prüfen, erst dann schreiben.
+ * - Die Regel gilt für Create und Update und steht deshalb nur einmal im Code.
+ * - Ein eindeutiger Index erkennt nur gleiche Werte, keinen Abstand.
+ * - Bei einer Ablehnung nennt der Server die nächste freie Startzeit in UTC.
+ * - Bewusst in Kauf genommen: Zwei gleichzeitige Anfragen können beide vor dem
+ *   Speichern prüfen und die Regel umgehen. Für das Lehrprojekt genügt das.
+ */

@@ -28,10 +28,17 @@ internal sealed class ConfigTDrive(
          .HasForeignKey(tDrive => tDrive.CarId)
          .OnDelete(DeleteBehavior.Restrict);
 
+      // The unique index also serves queries by CarId. It only prevents equal
+      // start times. The 30-minute gap is checked in TDriveUseCases.
       builder.HasIndex(tDrive => tDrive.PersonId);
-      builder.HasIndex(tDrive => tDrive.CarId);
-      builder.HasIndex(tDrive => new {
-         tDrive.PersonId, tDrive.CarId, tDrive.Start
-      }).IsUnique();
+      builder.HasIndex(tDrive => new { tDrive.CarId, tDrive.Start }).IsUnique();
    }
 }
+
+/*
+ * Lernziele und Didaktik
+ * ----------------------
+ * - Ein eindeutiger Index erkennt nur gleiche Werte, keinen Abstand.
+ * - Der Index (CarId, Start) beginnt mit CarId. Ein eigener Index auf CarId
+ *   ist deshalb nicht nötig.
+ */

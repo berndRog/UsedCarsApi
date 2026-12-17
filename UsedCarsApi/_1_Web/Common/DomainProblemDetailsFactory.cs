@@ -20,6 +20,10 @@ public static class DomainProblemDetailsFactory {
 
       // Preserve the stable application error code for machine-readable clients.
       problem.Extensions["code"] = error.Code;
+
+      // Copy optional values such as freeFrom next to the code.
+      foreach (var (key, value) in error.Details ?? new Dictionary<string, object?>())
+         problem.Extensions[key] = value;
       return problem;
    }
 
@@ -54,4 +58,5 @@ public static class DomainProblemDetailsFactory {
  * - Erst die Web-Schicht übersetzt einen DomainError in HTTP ProblemDetails.
  * - Der zusätzliche Fehlercode erlaubt Clients eine stabile technische
  *   Auswertung, während Message und Title für Menschen lesbar bleiben.
+ * - Details eines Fehlers erscheinen als weitere Felder, zum Beispiel freeFrom.
  */

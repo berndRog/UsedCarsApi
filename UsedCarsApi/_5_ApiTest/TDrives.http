@@ -1,13 +1,13 @@
-@host = http://localhost:5082
-@baseUrl = {{host}}/usedcarsapi/v1
-@personId = 06000000-0000-0000-0000-000000000000
+@baseUrl = http://localhost:5082/usedcarsapi/v1
+@personId = 01000000-0000-0000-0000-000000000000
 @carId = 00000000-0100-0000-0000-000000000000
 @tDriveId = 50df1fbc-c915-4ce4-8d3e-168fe3013e03
 
+### All test drives
 GET {{baseUrl}}/tdrives
 Accept: application/json
 
-### UTC uses the Z suffix.
+### Book the car at 15:00. UTC uses the Z suffix.
 POST {{baseUrl}}/tdrives
 Content-Type: application/json
 
@@ -15,10 +15,45 @@ Content-Type: application/json
   "id": "{{tDriveId}}",
   "personId": "{{personId}}",
   "carId": "{{carId}}",
-  "start": "2026-10-20T12:00:00Z",
+  "start": "2026-10-20T15:00:00Z",
   "isCompleted": false
 }
 
-###
+### 409: less than 31 minutes after 15:00. The answer contains
+### "code": "tdrive.car_booked" and "freeFrom": "2026-10-20T15:31:00Z".
+POST {{baseUrl}}/tdrives
+Content-Type: application/json
+
+{
+  "personId": "{{personId}}",
+  "carId": "{{carId}}",
+  "start": "2026-10-20T15:20:00Z",
+  "isCompleted": false
+}
+
+### Allowed: 31 minutes after 15:00
+POST {{baseUrl}}/tdrives
+Content-Type: application/json
+
+{
+  "personId": "{{personId}}",
+  "carId": "{{carId}}",
+  "start": "2026-10-20T15:31:00Z",
+  "isCompleted": false
+}
+
+### Change without a new start time is always allowed
+PUT {{baseUrl}}/tdrives/{{tDriveId}}
+Content-Type: application/json
+
+{
+  "id": "{{tDriveId}}",
+  "personId": "{{personId}}",
+  "carId": "{{carId}}",
+  "start": "2026-10-20T15:00:00Z",
+  "isCompleted": true
+}
+
+### Cars the person has test drives with
 GET {{baseUrl}}/people/{{personId}}/test-drive-cars
 Accept: application/json

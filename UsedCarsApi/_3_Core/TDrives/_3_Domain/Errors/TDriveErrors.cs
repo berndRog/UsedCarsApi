@@ -20,6 +20,21 @@ public static class TDriveErrors {
       new("tdrive.start_required", "A start time is required.", WebErrorStatus.BadRequest);
    public static readonly DomainError StartMustBeUtc =
       new("tdrive.start_not_utc", "Start must be a UTC timestamp.", WebErrorStatus.BadRequest);
-   public static readonly DomainError Duplicate =
-      new("tdrive.duplicate", "The same test drive already exists.", WebErrorStatus.Conflict);
+
+   // freeFrom is the next start time that keeps the gap to all other drives.
+   public static DomainError CarBooked(DateTime freeFrom) =>
+      new(
+         "tdrive.car_booked",
+         "The car is already booked at this time.",
+         WebErrorStatus.Conflict,
+         new Dictionary<string, object?> { ["freeFrom"] = freeFrom }
+      );
 }
+
+/*
+ * Lernziele und Didaktik
+ * ----------------------
+ * - Die meisten Fehler sind feste Objekte.
+ * - CarBooked ist eine Methode, weil der Fehler die nächste freie Startzeit
+ *   als zusätzlichen Wert mitliefert.
+ */
