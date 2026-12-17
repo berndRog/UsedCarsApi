@@ -1,87 +1,157 @@
 # UsedCarsApi
 
-`UsedCarsApi` is the server for the planned Android project
-`A5_13_UsedCarsRetrofit`. It transfers Person, Car and TDrive data as JSON and
-uploads image files in separate multipart requests.
+UsedCarsApi is the server for the Android teaching project
+`A5_13_UsedCarsRetrofit`. It stores people, cars and test drives as JSON.
+Upload an image first, then include its URL in the JSON of the person or car.
 
 ## Domain model
 
-- `Person` is an aggregate root and may own one server-managed image.
-- `Person 1:n Car` models the seller and the offered vehicles.
-- `Person 1:n TDrive` and `Car 1:n TDrive` resolve the many-to-many relationship
-  between people and cars.
-- `Car 1:n CarImage` preserves an ordered list of vehicle images.
+- `Person 1:n Car` models the seller and the offered cars.
+- `Person 1:n TDrive` and `Car 1:n TDrive` resolve the many-to-many
+  relationship between people and cars.
+- A person has at most one image, a car an ordered list of images
+  (`CarImage` with `Position`).
 - `EmailVo` and `PhoneVo` reuse the familiar Building Blocks.
 - All internal timestamps use `DateTime` with `DateTimeKind.Utc`.
 
-SQLite stores domain data and image URLs. Image bytes are stored separately in
-the local file system.
+SQLite stores the data and the relative image paths. Image bytes are stored
+separately in the local file system.
 
 ## HTTP API
 
-Base path:
+All routes are relative to `/usedcarsapi/v1`.
 
-```text
-/usedcarsapi/v1
-```
+| Method | Route | Request | Success |
+|---|---|---|---|
+| POST | `/images` | `multipart/form-data`, field named `file` | `201` with `{"imageUrl":"<absolute URL>"}` and the same URL in `Location` |
+| GET | `/images/{fileName}` | | `200` with the image bytes |
+| GET | `/people`, `/people/count`, `/people/{id}` | | `200` |
+| GET | `/people/{id}/cars` | | `200` with the cars offered by the person |
+| GET | `/people/{id}/test-drive-cars` | | `200` with the cars the person has test drives with |
+| POST | `/people` | JSON with optional `imageUrl` | `201` with the created person |
+| PUT | `/people/{id}` | JSON with optional `imageUrl` | `200` with the updated person |
+| DELETE | `/people/{id}` | | `204`, with the image file retained |
+| GET | `/cars`, `/cars/count`, `/cars/{id}` | | `200` |
+| POST | `/cars` | JSON with optional `imageUrls` | `201` with the created car |
+| PUT | `/cars/{id}` | JSON with optional `imageUrls` | `200` with the updated car |
+| DELETE | `/cars/{id}` | | `204`, with the image files retained |
+| GET | `/tdrives`, `/tdrives/count`, `/tdrives/{id}` | | `200` |
+| POST | `/tdrives` | JSON | `201` with the created test drive |
+| PUT | `/tdrives/{id}` | JSON | `200` with the updated test drive |
+| DELETE | `/tdrives/{id}` | | `204` |
 
-| Resource | JSON CRUD | Image operations |
+### Images
+
+The upload accepts JPEG, PNG and WebP files up to 20 MiB. It checks the file
+extension, MIME type and signature. Empty, oversized or unsupported files
+return `400`. If an upload fails, skip the request for the person or car.
+
+POST and PUT accept an absolute HTTP or HTTPS URL whose path identifies an
+existing API image with a UUID-based file name. The server checks the path
+independently of the host. SQLite stores the relative path, for example
+`/usedcarsapi/v1/images/4baf….jpg`. Every response that contains people or
+cars uses the scheme and host of the current request to build absolute URLs.
+This includes `/people/{id}/cars` and `/people/{id}/test-drive-cars`.
+
+PUT replaces all data, including the image references.
+
+| Value | Person `imageUrl` | Car `imageUrls` |
 |---|---|---|
-| People | `/people` | `POST/DELETE /people/{id}/image` |
-| Cars | `/cars` | `POST /cars/{id}/images`, `DELETE /cars/{id}/images/{fileName}` |
-| Test drives | `/tdrives` | – |
-| Image bytes | – | `GET /images/{fileName}` |
+| own existing image URL | stored | stored in the order of the list |
+| `null` or missing field | no image | no images |
+| empty list | – | no images |
+| invalid reference | `400` `person.image_url_invalid`, unchanged | `400` `car.image_url_invalid`, unchanged, even if only one URL is invalid |
 
-Relationship queries:
+The Android client omits `null` values (`explicitNulls = false`). Image files
+are retained when references change and when people or cars are deleted.
 
-| Endpoint | Relationship |
-|---|---|
-| `GET /people/{id}/cars` | Cars offered by one Person |
-| `GET /people/{id}/test-drive-cars` | Cars connected through TDrive |
+### Test drives
 
-`imageUrl` and `imageUrls` in JSON requests are ignored. The server changes
-them only after successful image operations.
+The start times of two test drives of the same car lie **more than
+30 minutes** apart. The rule applies to POST and PUT. When a test drive is
+changed, it does not count itself. Completed test drives count as well.
+Other cars do not matter, even for the same person.
 
-## UTC contract
+| Booked | New start | Result |
+|---|---|---|
+| 15:00 | 14:29 | allowed |
+| 15:00 | 14:30 to 15:30 | rejected, free from 15:31 |
+| 15:00 | 15:31 | allowed |
+| 15:00 and 15:31 | 15:10 | rejected, free from 16:02 |
 
-`TDriveDto.start` is an ISO-8601 UTC timestamp:
+A rejection returns `409` with the next free start time in UTC:
 
 ```json
 {
-  "id": "50df1fbc-c915-4ce4-8d3e-168fe3013e03",
-  "personId": "06000000-0000-0000-0000-000000000000",
-  "carId": "00000000-0100-0000-0000-000000000000",
-  "start": "2026-10-20T12:00:00Z",
-  "isCompleted": false
+  "status": 409,
+  "title": "Conflict",
+  "detail": "The car is already booked at this time.",
+  "code": "tdrive.car_booked",
+  "freeFrom": "2026-10-20T15:31:00Z"
 }
 ```
 
-The domain rejects values without `DateTimeKind.Utc`. The EF Core converter
-restores the UTC kind after SQLite reads a value.
+Two simultaneous requests can both pass the check before either is saved.
+The unique index on `(CarId, Start)` then prevents only equal start times.
+This is accepted for the teaching project.
 
-## Deletion rules
+`TDriveDto.start` is an ISO-8601 UTC timestamp with `Z`, for example
+`2026-10-20T15:00:00Z`. Values without `DateTimeKind.Utc` return `400`.
 
-- A Person with offered Cars or TDrives cannot be deleted.
-- A Car with TDrives cannot be deleted.
-- Deleting an unreferenced Person or Car also removes its managed image files.
-- Deleting a TDrive removes only the relationship entity.
+### Errors
+
+Errors are returned as `ProblemDetails` with the media type
+`application/problem+json`. The additional property `code` identifies the
+error.
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 400 | `person.*`, `common.email_invalid`, `common.phone_invalid` | Invalid person data |
+| 400 | `person.image_url_invalid`, `car.image_url_invalid` | No valid reference to an existing image |
+| 400 | `car.*`, `tdrive.*` | Invalid car or test drive data |
+| 400 | `image.required`, `image.too_large`, `image.type_unsupported` | Invalid upload |
+| 404 | `person.not_found`, `car.not_found`, `tdrive.not_found`, `image.not_found` | Resource does not exist |
+| 409 | `person.id_exists`, `car.id_exists`, `tdrive.id_exists` | UUID is already in use |
+| 409 | `person.has_relations`, `car.has_test_drives` | Delete is blocked by relationships |
+| 409 | `tdrive.car_booked` | The car is booked; see `freeFrom` |
+| 500 | `image.storage_failed` | Image file could not be written or read |
 
 ## Run and test
 
+Start the API with its configured database and image directory.
+
 ```bash
-dotnet restore
-dotnet test UsedCarsApi.sln
 dotnet run --project UsedCarsApi/UsedCarsApi.csproj
 ```
 
-Swagger is available at:
-
-```text
-http://localhost:5082/swagger
-```
-
-For an Android emulator that also uses `localhost`:
+For manual requests with temporary data, start an isolated instance.
 
 ```bash
-adb reverse tcp:5082 tcp:5082
+usedcarsapi_data=$(mktemp -d)
+ConnectionStrings__UsedCarsDb="Data Source=$usedcarsapi_data/UsedCarsApi.db" \
+ImageStorage__Directory="$usedcarsapi_data/images" \
+dotnet run --project UsedCarsApi/UsedCarsApi.csproj
 ```
+
+Open Swagger at `http://localhost:5082/swagger`. An Android emulator using
+the same localhost port can reach the server with `adb reverse tcp:5082 tcp:5082`.
+
+[Images.http](UsedCarsApi/_5_ApiTest/Images.http) uploads the included
+`test-image.png` and creates a person and a car with the returned URLs.
+[People.http](UsedCarsApi/_5_ApiTest/People.http) and
+[Cars.http](UsedCarsApi/_5_ApiTest/Cars.http) show how to keep, reorder,
+replace or remove references.
+[TDrives.http](UsedCarsApi/_5_ApiTest/TDrives.http) contains a `409` example.
+
+```bash
+dotnet build UsedCarsApi.sln
+dotnet test UsedCarsApi.sln
+```
+
+The end-to-end tests use temporary SQLite databases and image directories.
+
+## Database from an older version
+
+Older databases contain absolute image URLs and the old index. Stop the
+server and delete `UsedCarsApi/UsedCarsApi.db` and the content of
+`UsedCarsApi/App_Data/images`. The next start creates an empty database.
