@@ -1,5 +1,6 @@
 using UsedCarsApi._3_Core.Images._1_Ports;
 using UsedCarsApi._3_Core.Images._2_Application.UseCases;
+using UsedCarsApi._3_Core.Images._2_Application.Utils;
 
 namespace UsedCarsApi.Configure;
 
@@ -11,7 +12,9 @@ public static class DiImages {
       services.AddScoped<IImageUseCases, ImageUseCases>();
       services.AddScoped<ImageUcCreate>();
       services.AddScoped<ImageUcOpen>();
-      services.AddScoped<ImageUcDelete>();
+
+      // People and Cars both check image URLs with this helper.
+      services.AddScoped<ImageReference>();
       return services;
    }
 }
@@ -22,4 +25,5 @@ public static class DiImages {
  * - Das Images-Modul kennt nur UseCases und Ports.
  * - Ob Bilder als Dateien, in Cloud Storage oder anders gespeichert werden,
  *   entscheidet erst die Infrastructure-Schicht.
+ * - ImageReference gehört zu den Bildern und wird von People und Cars genutzt.
  */

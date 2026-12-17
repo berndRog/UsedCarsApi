@@ -31,7 +31,7 @@ public static class PersonErrors {
       new("person.last_name_too_long", "Last name is too long.", WebErrorStatus.BadRequest);
 
    public static readonly DomainError ImageUrlInvalid =
-      new("person.image_url_invalid", "Image URL is too long.", WebErrorStatus.BadRequest);
+      new("person.image_url_invalid", "Image URL is invalid.", WebErrorStatus.BadRequest);
 }
 
 /*
@@ -39,5 +39,5 @@ public static class PersonErrors {
  * ----------------------
  * - Feste Fehlerobjekte machen fachliche Fehlerfälle explizit und wiederverwendbar.
  * - Der Web-Status ist bereits kategorisiert, ohne ASP.NET-Core-Klassen zu referenzieren.
- * - Auch die serverseitig erzeugte ImageUrl besitzt eine einfache Längenregel.
+ * - Eine ungültige Bildreferenz hat einen festen Fehlercode.
  */

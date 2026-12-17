@@ -40,6 +40,7 @@ public sealed class Car : AggregateRoot {
       string model,
       int? price,
       Guid personId,
+      IReadOnlyList<string> imagePaths,
       DateTime createdAt
    ) {
       var validation = ValidateAndNormalize(manufacturer, model, price, personId);
@@ -48,6 +49,7 @@ public sealed class Car : AggregateRoot {
 
       var values = validation.Value;
       var car = new Car(id, values.Manufacturer, values.Model, price, personId);
+      car.ReplaceImages(imagePaths);
       car.Initialize(createdAt);
       return Result<Car>.Success(car);
    }
@@ -57,6 +59,7 @@ public sealed class Car : AggregateRoot {
       string model,
       int? price,
       Guid personId,
+      IReadOnlyList<string> imagePaths,
       DateTime updatedAt
    ) {
       var validation = ValidateAndNormalize(manufacturer, model, price, personId);
@@ -67,38 +70,16 @@ public sealed class Car : AggregateRoot {
       Model = validation.Value.Model;
       Price = price;
       PersonId = personId;
+      ReplaceImages(imagePaths);
       Touch(updatedAt);
       return Result.Success();
    }
 
-   public Result<CarImage> AddImage(
-      string imageUrl,
-      DateTime updatedAt
-   ) {
-      var normalizedUrl = imageUrl?.Trim() ?? string.Empty;
-      if (normalizedUrl.Length == 0 || normalizedUrl.Length > ImageUrlMaxLength)
-         return Result<CarImage>.Failure(CarErrors.ImageUrlInvalid);
-
-      var position = _images.Count == 0
-         ? 0
-         : _images.Max(image => image.Position) + 1;
-      var image = new CarImage(Guid.NewGuid(), Id, normalizedUrl, position);
-      _images.Add(image);
-      Touch(updatedAt);
-      return Result<CarImage>.Success(image);
-   }
-
-   public Result RemoveImage(
-      Guid imageId,
-      DateTime updatedAt
-   ) {
-      var image = _images.SingleOrDefault(item => item.Id == imageId);
-      if (image is null)
-         return Result.Failure(CarErrors.ImageNotFound);
-
-      _images.Remove(image);
-      Touch(updatedAt);
-      return Result.Success();
+   // The list replaces all images. Its order becomes the Position, from 0.
+   private void ReplaceImages(IReadOnlyList<string> imagePaths) {
+      _images.Clear();
+      for (var position = 0; position < imagePaths.Count; position++)
+         _images.Add(new CarImage(Guid.NewGuid(), Id, imagePaths[position], position));
    }
 
    private static Result<NormalizedCar> ValidateAndNormalize(
@@ -130,3 +111,13 @@ public sealed class Car : AggregateRoot {
 
    private sealed record NormalizedCar(string Manufacturer, string Model);
 }
+
+/*
+ * Lernziele und Didaktik
+ * ----------------------
+ * - Create und Update erhalten die geprüften Bildpfade als geordnete Liste.
+ * - PUT ersetzt die Bilder vollständig. Die Reihenfolge der Liste wird zur
+ *   Position der Bilder.
+ * - Die Prüfung der Bild-URLs erfolgt vorher im Use Case, weil sie den
+ *   Speicher kennen muss.
+ */

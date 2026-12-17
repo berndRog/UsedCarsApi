@@ -5,7 +5,6 @@ using UsedCarsApi._3_Core.Cars._2_Application.Dtos;
 using UsedCarsApi._3_Core.Cars._2_Application.Mappings;
 using UsedCarsApi._3_Core.Cars._3_Domain.Entities;
 using UsedCarsApi._3_Core.Cars._3_Domain.Errors;
-using UsedCarsApi._3_Core.Images._1_Ports;
 using UsedCarsApi._3_Core.Images._2_Application.Utils;
 using UsedCarsApi._3_Core.People._1_Ports;
 using UsedCarsApi._3_Core.TDrives._1_Ports;
@@ -16,10 +15,9 @@ public sealed class CarUseCases(
    ICarRepository repository,
    IPersonRepository personRepository,
    ITDriveRepository tDriveRepository,
-   IImageUseCases imageUseCases,
+   ImageReference imageReference,
    IUnitOfWork unitOfWork,
-   IClock clock,
-   ILogger<CarUseCases> logger
+   IClock clock
 ) : ICarUseCases {
    public async Task<Result<CarDto>> CreateAsync(
       CarDto dto,
@@ -33,12 +31,17 @@ public sealed class CarUseCases(
       if (!await personRepository.ExistsByIdAsync(dto.PersonId, ct))
          return Result<CarDto>.Failure(CarErrors.SellerNotFound);
 
+      var imagePaths = imageReference.ResolveAll(dto.ImageUrls, CarErrors.ImageUrlInvalid);
+      if (imagePaths.IsFailure)
+         return Result<CarDto>.Failure(imagePaths.Error);
+
       var resultCar = Car.Create(
          id,
          dto.Manufacturer,
          dto.Model,
          dto.Price,
          dto.PersonId,
+         imagePaths.Value,
          clock.UtcNow
       );
       if (resultCar.IsFailure)
@@ -62,11 +65,17 @@ public sealed class CarUseCases(
       if (!await personRepository.ExistsByIdAsync(dto.PersonId, ct))
          return Result<CarDto>.Failure(CarErrors.SellerNotFound);
 
+      // Check all image URLs before the car changes.
+      var imagePaths = imageReference.ResolveAll(dto.ImageUrls, CarErrors.ImageUrlInvalid);
+      if (imagePaths.IsFailure)
+         return Result<CarDto>.Failure(imagePaths.Error);
+
       var resultUpdate = car.Update(
          dto.Manufacturer,
          dto.Model,
          dto.Price,
          dto.PersonId,
+         imagePaths.Value,
          clock.UtcNow
       );
       if (resultUpdate.IsFailure)
@@ -78,7 +87,6 @@ public sealed class CarUseCases(
 
    public async Task<Result> DeleteAsync(
       Guid id,
-      string imageBaseUrl,
       CancellationToken ct
    ) {
       var car = await repository.FindByIdAsync(id, ct);
@@ -87,17 +95,8 @@ public sealed class CarUseCases(
       if (await tDriveRepository.ExistsByCarIdAsync(id, ct))
          return Result.Failure(CarErrors.HasTestDrives);
 
-      var imageUrls = car.Images.Select(image => image.ImageUrl).ToList();
       repository.Remove(car);
       await unitOfWork.SaveAllChangesAsync(nameof(DeleteAsync), ct);
-
-      foreach (var imageUrl in imageUrls) {
-         if (!ImageReference.TryGetManagedFileName(imageUrl, imageBaseUrl, out var fileName))
-            continue;
-         var deleteResult = await imageUseCases.DeleteAsync(fileName, CancellationToken.None);
-         if (deleteResult.IsFailure)
-            logger.LogWarning("Could not delete car image {FileName}", fileName);
-      }
 
       return Result.Success();
    }
@@ -106,7 +105,8 @@ public sealed class CarUseCases(
 /*
  * Lernziele und Didaktik
  * ----------------------
- * - JSON ändert Fahrzeugdaten, aber niemals die serververwaltete Bilderliste.
- * - Der Verkäufer muss existieren; vorhandene Testfahrten verhindern das Löschen.
- * - Bilddateien werden erst nach dem erfolgreichen Datenbank-Commit bereinigt.
+ * - Erst POST /images, dann die Bild-URLs mit dem Auto speichern.
+ * - Ist auch nur eine URL ungültig, bleibt das Auto unverändert.
+ * - Der Verkäufer muss existieren; vorhandene Probefahrten verhindern das Löschen.
+ * - Beim Löschen bleiben die Bilddateien liegen. So bleibt das Beispiel einfach.
  */

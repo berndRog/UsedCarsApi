@@ -1,24 +1,60 @@
-@host = http://localhost:5082
-@baseUrl = {{host}}/usedcarsapi/v1
-@personId = 06000000-0000-0000-0000-000000000000
+@baseUrl = http://localhost:5082/usedcarsapi/v1
+@personId = 01000000-0000-0000-0000-000000000000
 @carId = 00000000-0100-0000-0000-000000000000
 
+### All cars
 GET {{baseUrl}}/cars
 Accept: application/json
 
-###
-POST {{baseUrl}}/cars
+### Read the car created in Images.http and capture its image URLs
+GET {{baseUrl}}/cars/{{carId}}
+Accept: application/json
+
+> {%
+  const urls = response.status === 200 ? response.body.imageUrls : [];
+  if (urls.length >= 2) {
+    client.global.set("firstUrl", urls[0]);
+    client.global.set("secondUrl", urls[1]);
+  }
+%}
+
+### Swap the order of the images
+PUT {{baseUrl}}/cars/{{carId}}
 Content-Type: application/json
 
 {
   "id": "{{carId}}",
   "manufacturer": "Fiat",
   "model": "500e",
-  "price": 28500,
-  "imageUrls": [],
+  "price": 27900,
+  "imageUrls": ["{{secondUrl}}", "{{firstUrl}}"],
   "personId": "{{personId}}"
 }
 
-###
-GET {{baseUrl}}/people/{{personId}}/cars
-Accept: application/json
+### Invalid image URL: 400 car.image_url_invalid, the car is unchanged
+PUT {{baseUrl}}/cars/{{carId}}
+Content-Type: application/json
+
+{
+  "id": "{{carId}}",
+  "manufacturer": "Fiat",
+  "model": "500e",
+  "price": 27900,
+  "imageUrls": ["{{firstUrl}}", "content://media/external/images/media/42"],
+  "personId": "{{personId}}"
+}
+
+### Remove all image references; imageUrls is omitted. The files stay.
+PUT {{baseUrl}}/cars/{{carId}}
+Content-Type: application/json
+
+{
+  "id": "{{carId}}",
+  "manufacturer": "Fiat",
+  "model": "500e",
+  "price": 27900,
+  "personId": "{{personId}}"
+}
+
+### Delete the car; 409 while test drives exist
+DELETE {{baseUrl}}/cars/{{carId}}

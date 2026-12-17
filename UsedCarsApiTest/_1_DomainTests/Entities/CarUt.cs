@@ -10,7 +10,7 @@ public sealed class CarUt {
    [Fact]
    public void Create_validValues_normalizesText() {
       var result = Car.Create(
-         Guid.NewGuid(), " Volkswagen ", " Golf ", 42_500, Guid.NewGuid(), UtcNow
+         Guid.NewGuid(), " Volkswagen ", " Golf ", 42_500, Guid.NewGuid(), [], UtcNow
       );
 
       result.IsSuccess.Should().BeTrue();
@@ -20,19 +20,27 @@ public sealed class CarUt {
    }
 
    [Fact]
-   public void AddImage_twice_preservesOrder() {
+   public void Create_imagePaths_positionsFollowList() {
       var car = Car.Create(
-         Guid.NewGuid(), "Volkswagen", "Golf", null, Guid.NewGuid(), UtcNow
+         Guid.NewGuid(), "Volkswagen", "Golf", null, Guid.NewGuid(),
+         ["/a.png", "/b.png", "/c.png"], UtcNow
       ).Value;
 
-      car.AddImage("http://localhost/first.png", UtcNow);
-      car.AddImage("http://localhost/second.png", UtcNow);
+      car.Images.Select(image => (image.ImageUrl, image.Position))
+         .Should().Equal(("/a.png", 0), ("/b.png", 1), ("/c.png", 2));
+   }
 
-      car.Images.OrderBy(image => image.Position)
-         .Select(image => image.ImageUrl)
-         .Should().Equal(
-            "http://localhost/first.png",
-            "http://localhost/second.png"
-         );
+   [Fact]
+   public void Update_imagePaths_replacesAllImages() {
+      var car = Car.Create(
+         Guid.NewGuid(), "Volkswagen", "Golf", null, Guid.NewGuid(),
+         ["/a.png", "/b.png"], UtcNow
+      ).Value;
+
+      var result = car.Update("Volkswagen", "Golf", null, car.PersonId, ["/b.png"], UtcNow);
+
+      result.IsSuccess.Should().BeTrue();
+      car.Images.Select(image => (image.ImageUrl, image.Position))
+         .Should().Equal(("/b.png", 0));
    }
 }

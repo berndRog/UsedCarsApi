@@ -1,11 +1,12 @@
 using UsedCarsApi._2_BuildingBlocks;
 using UsedCarsApi._2_BuildingBlocks._1_Ports;
+using UsedCarsApi._2_BuildingBlocks._3_Domain.ValueObjects;
 using UsedCarsApi._3_Core.People._1_Ports;
 using UsedCarsApi._3_Core.People._2_Application.Dtos;
-using UsedCarsApi._3_Core.People._2_Application.Mappings;
 using UsedCarsApi._3_Core.People._3_Domain.Entities;
 using UsedCarsApi._3_Core.People._3_Domain.Errors;
-using UsedCarsApi._2_BuildingBlocks._3_Domain.ValueObjects;
+using UsedCarsApi._3_Core.People._2_Application.Mappings;
+using UsedCarsApi._3_Core.Images._2_Application.Utils;
 
 namespace UsedCarsApi._3_Core.People._2_Application.UseCases;
 
@@ -13,6 +14,7 @@ public sealed class PersonUcCreate(
    IPersonRepository repository,
    IUnitOfWork unitOfWork,
    IClock clock,
+   ImageReference imageReference,
    ILogger<PersonUcCreate> logger
 ) {
    public async Task<Result<PersonDto>> ExecuteAsync(
@@ -42,13 +44,17 @@ public sealed class PersonUcCreate(
          phoneVo = resultPhone.Value;
       }
 
+      var imagePath = imageReference.Resolve(dto.ImageUrl, PersonErrors.ImageUrlInvalid);
+      if (imagePath.IsFailure)
+         return Result<PersonDto>.Failure(imagePath.Error);
+
       var resultPerson = Person.Create(
          id,
          dto.FirstName,
          dto.LastName,
          emailVo,
          phoneVo,
-         null,
+         imagePath.Value,
          clock.UtcNow
       );
       if (resultPerson.IsFailure)
@@ -72,6 +78,5 @@ public sealed class PersonUcCreate(
  * Lernziele und Didaktik
  * ----------------------
  * - Create prüft die Id, erzeugt eine gültige Domain-Entität und speichert sie.
- * - ImageUrl aus dem JSON-Request wird bewusst nicht übernommen. Ein Serverbild
- *   entsteht ausschließlich über POST /people/{id}/image.
+ * - Eine Bildreferenz wird vor dem Anlegen geprüft und als Pfad gespeichert.
  */

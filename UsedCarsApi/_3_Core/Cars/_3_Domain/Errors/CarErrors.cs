@@ -8,8 +8,6 @@ public static class CarErrors {
       new("car.id_exists", "A car with this id already exists.", WebErrorStatus.Conflict);
    public static readonly DomainError CarNotFound =
       new("car.not_found", "The car was not found.", WebErrorStatus.NotFound);
-   public static readonly DomainError ImageNotFound =
-      new("car.image_not_found", "The car image was not found.", WebErrorStatus.NotFound);
    public static readonly DomainError ManufacturerRequired =
       new("car.manufacturer_required", "Manufacturer is required.", WebErrorStatus.BadRequest);
    public static readonly DomainError ManufacturerTooLong =
@@ -27,5 +25,5 @@ public static class CarErrors {
    public static readonly DomainError HasTestDrives =
       new("car.has_test_drives", "A car with test drives cannot be deleted.", WebErrorStatus.Conflict);
    public static readonly DomainError ImageUrlInvalid =
-      new("car.image_url_invalid", "Image URL is invalid or too long.", WebErrorStatus.BadRequest);
+      new("car.image_url_invalid", "Image URL is invalid.", WebErrorStatus.BadRequest);
 }

@@ -1,63 +1,63 @@
+using UsedCarsApi._2_BuildingBlocks;
+using UsedCarsApi._2_BuildingBlocks._3_Domain.Errors;
+using UsedCarsApi._3_Core.Images._1_Ports;
+
 namespace UsedCarsApi._3_Core.Images._2_Application.Utils;
 
-// Helper for URLs that reference image files managed by this API.
-internal static class ImageReference {
-   public static string BuildUrl(
-      string imageBaseUrl,
-      string fileName
-   ) => $"{imageBaseUrl.TrimEnd('/')}/{Uri.EscapeDataString(fileName)}";
+public sealed class ImageReference(IImageFileStorage storage) {
+   public const string ImagesPath = "/usedcarsapi/v1/images";
 
-   public static bool TryGetManagedFileName(
-      string? imageUrl,
-      string imageBaseUrl,
-      out string fileName
-   ) {
-      fileName = string.Empty;
+   public static string BuildPath(string fileName) => $"{ImagesPath}/{fileName}";
 
-      if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var imageUri) ||
-          !Uri.TryCreate(imageBaseUrl, UriKind.Absolute, out var baseUri)) {
-         return false;
+   // The caller passes its own error, e.g. person.image_url_invalid.
+   public Result<string?> Resolve(string? imageUrl, DomainError invalid) {
+      if (string.IsNullOrWhiteSpace(imageUrl))
+         return Result<string?>.Success(null);
+
+      if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri) ||
+          uri.Scheme is not ("http" or "https")) {
+         return Result<string?>.Failure(invalid);
       }
 
-      // Compare the API path, but intentionally not the host. A Person may have
-      // been created via localhost and later updated through a WLAN address.
-      var basePath = baseUri.AbsolutePath.TrimEnd('/');
-      var imagePath = imageUri.AbsolutePath;
-      var prefix = $"{basePath}/";
+      // Skip the host check because the same server can use several addresses.
+      var prefix = ImagesPath + "/";
+      if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal))
+         return Result<string?>.Failure(invalid);
 
-      if (!imagePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-         return false;
+      var fileName = uri.AbsolutePath[prefix.Length..].ToLowerInvariant();
+      if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(fileName), "N", out _) ||
+          !storage.Exists(fileName)) {
+         return Result<string?>.Failure(invalid);
+      }
 
-      // A managed image URL has exactly one file-name segment after /images.
-      var relativePath = imagePath[prefix.Length..];
-      if (string.IsNullOrWhiteSpace(relativePath) || relativePath.Contains('/'))
-         return false;
+      return Result<string?>.Success(BuildPath(fileName));
+   }
 
-      var candidate = Uri.UnescapeDataString(relativePath);
-      if (!string.Equals(candidate, Path.GetFileName(candidate), StringComparison.Ordinal))
-         return false;
-
-      // ImageFileStorageFs creates Guid-based names with one supported extension.
-      var extension = Path.GetExtension(candidate).ToLowerInvariant();
-      var idPart = Path.GetFileNameWithoutExtension(candidate);
-      var supportedExtension = extension is ".jpg" or ".jpeg" or ".png" or ".webp";
-
-      if (!supportedExtension || !Guid.TryParseExact(idPart, "N", out _))
-         return false;
-
-      fileName = candidate;
-      return true;
+   // A list is valid only if every entry is valid. The order is kept.
+   public Result<IReadOnlyList<string>> ResolveAll(
+      IReadOnlyList<string>? imageUrls,
+      DomainError invalid
+   ) {
+      var paths = new List<string>();
+      foreach (var imageUrl in imageUrls ?? []) {
+         var path = Resolve(imageUrl, invalid);
+         if (path.IsFailure)
+            return Result<IReadOnlyList<string>>.Failure(path.Error);
+         // An empty entry in a list is no image reference.
+         if (path.Value is null)
+            return Result<IReadOnlyList<string>>.Failure(invalid);
+         paths.Add(path.Value);
+      }
+      return Result<IReadOnlyList<string>>.Success(paths);
    }
 }
 
 /*
  * Lernziele und Didaktik
  * ----------------------
- * - Die Person speichert eine vollständige ImageUrl, während der Image-Storage
- *   intern nur mit einem serverseitig erzeugten Dateinamen arbeitet.
- * - BuildUrl verbindet beide Sichten, ohne HTTP-Typen wie HttpContext zu benötigen.
- * - Beim späteren Löschen wird nur eine URL akzeptiert, deren Pfad zur eigenen
- *   /images-Ressource und deren Dateiname zum serverseitigen Namensschema passt.
- * - Der Host wird bewusst nicht verglichen: localhost, 10.0.2.2 bzw. eine WLAN-IP
- *   können unterschiedliche Zugriffswege auf denselben Server darstellen.
+ * - Person und Auto prüfen ihre Bild-URLs mit derselben Klasse.
+ * - Der Aufrufer bestimmt den Fehlercode. So bleibt die Prüfung an einer Stelle.
+ * - Der relative Pfad verweist unabhängig von der Serveradresse auf das Bild.
+ * - Die Web-Schicht kennt die Adresse der aktuellen Anfrage.
+ * - Der Storage-Port prüft, ob die Datei existiert.
  */

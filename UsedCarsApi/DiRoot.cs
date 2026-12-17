@@ -38,7 +38,10 @@ public static class DiRoot {
          options.SwaggerDoc("v1", new OpenApiInfo {
             Title = "UsedCarsApi",
             Version = "v1",
-            Description = "People, Cars and Test Drives with separate image upload"
+            Description = "Server for the Android project A5_13_UsedCarsRetrofit. "
+               + "Upload an image with POST /images first. Then send the returned "
+               + "URL with the person or the car. Errors are returned as "
+               + "ProblemDetails. The property code identifies the error."
          });
 
          // Include XML documentation when the compiler generated the XML file.
