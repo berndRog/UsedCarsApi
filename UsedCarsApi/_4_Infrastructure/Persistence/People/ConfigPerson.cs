@@ -13,7 +13,7 @@ internal sealed class ConfigPerson(
       // Map the aggregate to a simple table named Person.
       builder.ToTable("Person");
 
-      // IDs may originate from Android, therefore EF must not generate them.
+      // IDs may originate from the client, therefore EF must not generate them.
       builder.HasKey(person => person.Id);
       builder.Property(person => person.Id).ValueGeneratedNever();
 

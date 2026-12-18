@@ -28,7 +28,7 @@ public sealed class PeopleCountControllerE2eT : TestBaseEndToEnd {
  * Lernziele und Didaktik
  * ----------------------
  * - Der Count-Endpunkt wird über den realen HTTP-Pfad geprüft.
- * - Eine frisch erzeugte UsedCarsApi-Datenbank ist bewusst leer. Der Android-Client
- *   kann dadurch count == 0 erkennen und seine Beispieldaten selbst übertragen.
+ * - Eine frisch erzeugte UsedCarsApi-Datenbank ist bewusst leer. Ein
+ *   Client erkennt so count == 0 und überträgt seine Beispieldaten selbst.
  * - Dafür muss nicht die komplette Personenliste geladen werden.
  */

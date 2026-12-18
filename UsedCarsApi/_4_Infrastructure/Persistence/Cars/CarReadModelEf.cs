@@ -83,8 +83,8 @@ internal sealed class CarReadModelEf(
  * ----------------------
  * - Die Liste der Autos zeigt den Namen des Verkäufers. Er steht in einer
  *   anderen Tabelle. Ein JOIN holt beides in einem SQL-Befehl.
- * - Ohne JOIN müsste der Server oder die App für jedes Auto eine weitere
- *   Abfrage senden.
+ * - Ohne JOIN müsste der Server oder der Client für jedes Auto eine
+ *   weitere Abfrage senden.
  * - Ein LEFT JOIN behält jedes Auto. Fehlt der Verkäufer, ist sein Name null.
  * - Das Hauptbild ist das Bild mit der kleinsten Position.
  */

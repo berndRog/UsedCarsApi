@@ -23,6 +23,7 @@ public sealed record CarDto(
  * Lernziele und Didaktik
  * ----------------------
  * - ImageUrls enthält nur Text; Bilddaten gehören nicht zu diesem Vertrag.
- * - Die Liste ist nullable, weil der Android-Client null-Werte weglässt.
+ * - Die Liste ist nullable, weil der Android-Client eine leere Liste weglässt.
+ *   Der Webclient sendet die Liste immer.
  * - Die XML-Kommentare beschreiben die JSON-Felder in Swagger.
  */

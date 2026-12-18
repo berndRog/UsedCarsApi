@@ -256,7 +256,7 @@ public sealed class CarsController(
  * - Fahrzeugdaten und Bild-URLs werden zusammen als JSON gespeichert.
  * - Die Bilder selbst lädt der Client vorher über POST /images hoch.
  * - Die Antwort ergänzt Schema und Host der aktuellen Anfrage.
- * - /cars/list-items liefert fertige Zeilen für die Liste der App. Den Namen
- *   des Verkäufers verbindet der Server.
+ * - /cars/list-items liefert fertige Zeilen für die Liste im Client. Den
+ *   Namen des Verkäufers verbindet der Server.
  * - Route-Ids bestimmen die Ressource und nicht eine möglicherweise abweichende Body-Id.
  */

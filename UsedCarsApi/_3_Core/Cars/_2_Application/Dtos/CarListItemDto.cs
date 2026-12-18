@@ -19,7 +19,7 @@ public sealed record CarListItemDto(
 /*
  * Lernziele und Didaktik
  * ----------------------
- * - Die Zeile enthält fertige Texte für die Liste der App.
+ * - Die Zeile enthält fertige Texte für die Liste im Client.
  * - Den Namen des Verkäufers verbindet der Server mit einem JOIN. Der Client
  *   muss dafür keine weitere Anfrage senden.
  */

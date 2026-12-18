@@ -86,5 +86,5 @@ public sealed class TDrive : AggregateRoot {
  * ----------------------
  * - TDrive besitzt eigene fachliche Daten und ist deshalb mehr als eine reine Join-Tabelle.
  * - Start wird intern ausschließlich als DateTime mit DateTimeKind.Utc akzeptiert.
- * - Für die Android-UI erfolgt die Umrechnung zwischen Instant und LocalDateTime am Rand.
+ * - Die Clients rechnen am Rand zwischen UTC und Ortszeit um.
  */

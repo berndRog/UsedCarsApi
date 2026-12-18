@@ -311,7 +311,7 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       return (await response.Content.ReadFromJsonAsync<TDriveDto>(_ct))!;
    }
 
-   // Checks the 409 body that the Android client evaluates.
+   // Checks the 409 body that the clients evaluate.
    private static async Task AssertCarBookedAsync(HttpResponseMessage response, string freeFrom) {
       response.StatusCode.Should().Be(HttpStatusCode.Conflict);
       response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");

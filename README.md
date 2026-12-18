@@ -1,8 +1,9 @@
 # UsedCarsApi
 
-UsedCarsApi is the server for the Android teaching project
-`A5_13_UsedCarsRetrofit`. It stores people, cars and test drives as JSON.
-Upload an image first, then include its URL in the JSON of the person or car.
+UsedCarsApi is the server for two clients: the Android teaching project
+`A5_13_UsedCarsRetrofit` and the web client `UsedCarsClient`. It stores
+people, cars and test drives as JSON. Upload an image first, then include its
+URL in the JSON of the person or car.
 
 ## Domain model
 
@@ -44,8 +45,8 @@ All routes are relative to `/usedcarsapi/v1`.
 
 ### List rows
 
-The app shows lists that combine several tables. The server joins the tables
-in one SQL statement per list, so the client sends no further requests.
+The clients show lists that combine several tables. The server joins the
+tables in one SQL statement per list, so a client sends no further requests.
 
 | Endpoint | Fields of a row | Sort order |
 |---|---|---|
@@ -79,7 +80,8 @@ PUT replaces all data, including the image references.
 | empty list | – | no images |
 | invalid reference | `400` `person.image_url_invalid`, unchanged | `400` `car.image_url_invalid`, unchanged, even if only one URL is invalid |
 
-The Android client omits `null` values (`explicitNulls = false`). Image files
+The Android client omits `null` values (`explicitNulls = false`). The web
+client sends them as `null`. The server treats both the same. Image files
 are retained when references change and when people or cars are deleted.
 
 ### Test drives

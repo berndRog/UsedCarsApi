@@ -21,8 +21,8 @@ public sealed class PersonUcCreate(
       PersonDto dto,
       CancellationToken ct
    ) {
-      // Android normally supplies the UUID. Empty keeps the endpoint usable for
-      // other clients and lets the server generate one.
+      // The client normally supplies the UUID. Empty keeps the endpoint
+      // usable for clients that send no UUID and lets the server generate one.
       var id = dto.Id == Guid.Empty ? Guid.NewGuid() : dto.Id;
 
       if (await repository.ExistsByIdAsync(id, ct))

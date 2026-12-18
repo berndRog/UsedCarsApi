@@ -1,7 +1,8 @@
 # AGENTS.md – UsedCarsApi
 
 ## Zweck
-UsedCarsApi ist der Server zum Android-Lehrprojekt A5_13_UsedCarsRetrofit.
+UsedCarsApi ist der Server für zwei Clients: das Android-Lehrprojekt
+A5_13_UsedCarsRetrofit und den Webclient UsedCarsClient.
 
 ## Maßstab
 - Die einfachste technisch korrekte Lösung hat Vorrang.

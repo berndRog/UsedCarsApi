@@ -18,6 +18,6 @@ public sealed record TDriveListItemDto(
  * Lernziele und Didaktik
  * ----------------------
  * - Die Zeile enthält die Namen von Fahrer und Auto aus zwei weiteren Tabellen.
- * - Der Server verbindet die Tabellen in einer Abfrage. Die App zeigt die
- *   Zeile nur an.
+ * - Der Server verbindet die Tabellen in einer Abfrage. Der Client zeigt
+ *   die Zeile nur an.
  */
