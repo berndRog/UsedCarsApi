@@ -19,10 +19,11 @@ public static class LocalTime {
       return TimeZoneInfo.ConvertTimeToUtc(time, zone);
    }
 
-   // A new test drive starts now, without seconds.
-   public static DateTime NowToMinute(TimeZoneInfo zone) {
-      var now = ToLocal(DateTime.UtcNow, zone);
-      return new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0);
+   // Default for a new test drive. The current time would already be in the
+   // past when the user saves. Adding in UTC skips the missing hour in spring.
+   public static DateTime NextFullHour(DateTime utcNow, TimeZoneInfo zone) {
+      var sinceFullHour = ToLocal(utcNow, zone).Ticks % TimeSpan.TicksPerHour;
+      return ToLocal(utcNow.AddTicks(TimeSpan.TicksPerHour - sinceFullHour), zone);
    }
 
    public static string Text(DateTime utc, TimeZoneInfo zone) =>
@@ -39,6 +40,8 @@ public static class LocalTime {
  * - Sommerzeit: Am Tag der Umstellung fehlt eine Stunde. 02:30 gibt es dann
  *   nicht. IsInvalidTime erkennt das vor dem Umrechnen, die Seite meldet
  *   einen Eingabefehler statt abzustürzen.
+ * - Eine neue Probefahrt ist mit der nächsten vollen Stunde vorbelegt. Die
+ *   aktuelle Zeit läge beim Speichern schon in der Vergangenheit.
  * - Die Zeitzone ist ein Parameter. So prüfen die Tests Sommer- und
  *   Winterzeit unabhängig vom Rechner, auf dem sie laufen.
  */

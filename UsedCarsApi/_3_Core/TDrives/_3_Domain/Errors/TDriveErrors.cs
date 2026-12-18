@@ -20,6 +20,8 @@ public static class TDriveErrors {
       new("tdrive.start_required", "A start time is required.", WebErrorStatus.BadRequest);
    public static readonly DomainError StartMustBeUtc =
       new("tdrive.start_not_utc", "Start must be a UTC timestamp.", WebErrorStatus.BadRequest);
+   public static readonly DomainError StartInPast =
+      new("tdrive.start_in_past", "The start of a planned test drive must be in the future.", WebErrorStatus.BadRequest);
 
    // freeFrom is the next start time that keeps the gap to all other drives.
    public static DomainError CarBooked(DateTime freeFrom) =>

@@ -173,6 +173,70 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
       stored.Should().Be(drive);
    }
 
+   // The test clock stands at 08:00.
+   [Theory]
+   [InlineData("07:59")]
+   [InlineData("08:00")]
+   public async Task CreateAsync_plannedNotInFuture_returnsBadRequest(string start) {
+      var (person, car) = await CreateReferencesAsync();
+
+      var response = await PostTDriveAsync(person.Id, car.Id, At(start));
+
+      await AssertStartInPastAsync(response);
+      var count = await Client.GetFromJsonAsync<int>($"{TDrivesUrl}/count", _ct);
+      count.Should().Be(0);
+   }
+
+   [Fact]
+   public async Task CreateAsync_plannedOneMinuteAhead_isAllowed() {
+      var (person, car) = await CreateReferencesAsync();
+
+      var response = await PostTDriveAsync(person.Id, car.Id, At("08:01"));
+
+      response.StatusCode.Should().Be(HttpStatusCode.Created);
+   }
+
+   [Fact]
+   public async Task CreateAsync_completedYesterday_isAllowed() {
+      var (person, car) = await CreateReferencesAsync();
+
+      var response = await PostTDriveAsync(
+         person.Id, car.Id, At("16:00").AddDays(-1), isCompleted: true
+      );
+
+      response.StatusCode.Should().Be(HttpStatusCode.Created);
+   }
+
+   [Fact]
+   public async Task UpdateAsync_completePastDrive_isAllowed() {
+      var (person, car) = await CreateReferencesAsync();
+      var drive = await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+      Factory.Clock.UtcNow = At("18:00");
+
+      var response = await Client.PutAsJsonAsync(
+         $"{TDrivesUrl}/{drive.Id}", drive with { IsCompleted = true }, _ct
+      );
+      var actual = await response.Content.ReadFromJsonAsync<TDriveDto>(_ct);
+
+      response.StatusCode.Should().Be(HttpStatusCode.OK);
+      actual.Should().Be(drive with { IsCompleted = true });
+   }
+
+   [Fact]
+   public async Task UpdateAsync_pastDriveToOtherPastStart_returnsBadRequestAndKeepsDrive() {
+      var (person, car) = await CreateReferencesAsync();
+      var drive = await CreateTDriveAsync(person.Id, car.Id, At("15:00"));
+      Factory.Clock.UtcNow = At("18:00");
+
+      var response = await Client.PutAsJsonAsync(
+         $"{TDrivesUrl}/{drive.Id}", drive with { Start = At("16:00") }, _ct
+      );
+
+      await AssertStartInPastAsync(response);
+      var stored = await Client.GetFromJsonAsync<TDriveDto>($"{TDrivesUrl}/{drive.Id}", _ct);
+      stored.Should().Be(drive);
+   }
+
    [Fact]
    public async Task GetListItemsAsync_emptyDatabase_returnsEmptyList() {
       var items = await Client.GetFromJsonAsync<List<TDriveListItemDto>>(ListItemsUrl, _ct);
@@ -259,6 +323,14 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
          .Should().Be($"2026-10-20T{freeFrom}:00Z");
    }
 
+   private static async Task AssertStartInPastAsync(HttpResponseMessage response) {
+      response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+      var problem = await ReadProblemAsync(response);
+      problem.GetProperty("code").GetString().Should().Be("tdrive.start_in_past");
+      problem.GetProperty("detail").GetString()
+         .Should().Be("The start of a planned test drive must be in the future.");
+   }
+
    // All times in the tests lie on 2026-10-20 in UTC.
    private static DateTime At(string time) =>
       DateTime.SpecifyKind(DateTime.Parse($"2026-10-20T{time}:00"), DateTimeKind.Utc);
@@ -277,6 +349,8 @@ public sealed class TDrivesControllerE2eT : TestBaseEndToEnd {
  * ----------------------
  * - Die Tests folgen der Tabelle aus dem Auftrag: 30 Minuten Abstand pro Auto.
  * - Eine Ablehnung liefert 409 mit code und freeFrom in UTC.
+ * - Eine geplante Probefahrt beginnt in der Zukunft, sonst 400. Die feste Uhr
+ *   prüft die Grenze auf die Minute genau.
  * - Andere Autos stören nicht. Abgeschlossene Probefahrten zählen mit.
  * - Beim Ändern zählt die eigene Probefahrt nicht.
  * - /tdrives/list-items liefert die Namen von Fahrer und Auto in jeder Zeile.

@@ -12,7 +12,7 @@ namespace UsedCarsApi._1_Web.Controllers;
 /// <summary>Reads, creates, replaces and deletes test drives as JSON.</summary>
 /// <remarks>
 /// A test drive connects one person with one car. start is a UTC timestamp
-/// with the suffix Z, e.g. 2026-10-20T15:00:00Z.
+/// with the suffix Z, e.g. 2030-10-20T15:00:00Z.
 /// </remarks>
 [ApiVersion("1.0")]
 [Route("usedcarsapi/v{version:apiVersion}/tdrives")]
@@ -97,6 +97,9 @@ public sealed class TDrivesController(
 
    /// <summary>Creates a test drive.</summary>
    /// <remarks>
+   /// The start of a planned test drive must be later than the current time of
+   /// the server. A completed test drive may lie in the past.
+   ///
    /// The start times of two test drives of the same car must lie more than
    /// 30 minutes apart. Completed test drives count as well. Other cars do not
    /// matter, even for the same person.
@@ -108,6 +111,7 @@ public sealed class TDrivesController(
    /// - tdrive.person_required, tdrive.person_not_found
    /// - tdrive.car_required, tdrive.car_not_found
    /// - tdrive.start_required, tdrive.start_not_utc
+   /// - tdrive.start_in_past: the test drive is planned and start is not in the future
    /// </remarks>
    /// <param name="dto">The test drive to create.</param>
    /// <param name="ct">Cancels the operation when the client disconnects.</param>
@@ -148,10 +152,14 @@ public sealed class TDrivesController(
 
    /// <summary>Replaces the data of an existing test drive.</summary>
    /// <remarks>
-   /// The same rule as for POST applies. The test drive itself does not count,
-   /// so a change without a new start time is always allowed.
+   /// The 30-minute rule of POST applies. The test drive itself does not count.
    ///
-   /// Status 400 uses the same codes as POST /tdrives.
+   /// The start must be in the future only if it changes and the test drive is
+   /// planned. A past test drive with an unchanged start can still be completed
+   /// or given to another person.
+   ///
+   /// Status 400 uses the same codes as POST /tdrives, including
+   /// tdrive.start_in_past.
    /// </remarks>
    /// <param name="id">UUID of the test drive to replace.</param>
    /// <param name="dto">The complete new data of the test drive.</param>

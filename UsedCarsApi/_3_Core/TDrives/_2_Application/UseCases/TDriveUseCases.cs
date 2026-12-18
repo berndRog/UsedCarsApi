@@ -23,7 +23,7 @@ public sealed class TDriveUseCases(
       CancellationToken ct
    ) {
       var id = dto.Id == Guid.Empty ? Guid.NewGuid() : dto.Id;
-      var validation = await ValidateReferencesAsync(dto, id, null, ct);
+      var validation = await ValidateAsync(dto, id, null, ct);
       if (validation is not null)
          return Result<TDriveDto>.Failure(validation);
 
@@ -47,7 +47,7 @@ public sealed class TDriveUseCases(
       if (tDrive is null)
          return Result<TDriveDto>.Failure(TDriveErrors.TDriveNotFound);
 
-      var validation = await ValidateReferencesAsync(dto, id, id, ct);
+      var validation = await ValidateAsync(dto, id, tDrive, ct);
       if (validation is not null)
          return Result<TDriveDto>.Failure(validation);
 
@@ -71,14 +71,15 @@ public sealed class TDriveUseCases(
       return Result.Success();
    }
 
+   // stored is the drive before the change, or null for a new drive.
    private async Task<DomainError?>
-      ValidateReferencesAsync(
+      ValidateAsync(
          TDriveDto dto,
          Guid id,
-         Guid? exceptId,
+         TDrive? stored,
          CancellationToken ct
       ) {
-      if (await repository.ExistsByIdAsync(id, ct) && exceptId is null)
+      if (await repository.ExistsByIdAsync(id, ct) && stored is null)
          return TDriveErrors.IdAlreadyExists;
       if (dto.PersonId == Guid.Empty)
          return TDriveErrors.PersonRequired;
@@ -92,8 +93,15 @@ public sealed class TDriveUseCases(
          return TDriveErrors.PersonNotFound;
       if (!await carRepository.ExistsByIdAsync(dto.CarId, ct))
          return TDriveErrors.CarNotFound;
+      if (IsStartInPast(dto, stored))
+         return TDriveErrors.StartInPast;
       return await CheckCarIsFreeAsync(id, dto.CarId, dto.Start, ct);
    }
+
+   // Rule: a planned drive starts in the future. An unchanged start is not
+   // checked again, so a past drive can still be completed.
+   private bool IsStartInPast(TDriveDto dto, TDrive? stored) =>
+      !dto.IsCompleted && dto.Start != stored?.Start && dto.Start <= clock.UtcNow;
 
    // Rule: the start times of two drives of the same car lie more than
    // 30 minutes apart. The own drive does not count when it is changed.
@@ -125,7 +133,11 @@ public sealed class TDriveUseCases(
  * ----------------------
  * - Regeln, die mehrere Datensätze betreffen, prüft der Server in einem Use Case:
  *   lesen, Regel prüfen, erst dann schreiben.
- * - Die Regel gilt für Create und Update und steht deshalb nur einmal im Code.
+ * - Beide Regeln gelten für Create und Update und stehen deshalb nur einmal im Code.
+ * - Der Beginn einer geplanten Probefahrt liegt in der Zukunft. Beim Ändern gilt
+ *   das nur für einen neuen Beginn. Sonst könnte man eine vergangene Fahrt nicht
+ *   mehr abschließen.
+ * - Die aktuelle Zeit kommt von IClock. So prüfen die Tests die Grenze genau.
  * - Ein eindeutiger Index erkennt nur gleiche Werte, keinen Abstand.
  * - Bei einer Ablehnung nennt der Server die nächste freie Startzeit in UTC.
  * - Bewusst in Kauf genommen: Zwei gleichzeitige Anfragen können beide vor dem

@@ -46,7 +46,7 @@ public sealed class SeedService(
             return Fail(result.Error!);
       }
 
-      foreach (var tDrive in SeedData.TDrives) {
+      foreach (var tDrive in SeedData.TDrives(DateTime.UtcNow, TimeZoneInfo.Local)) {
          var result = await tDriveClient.CreateAsync(tDrive, ct);
          if (result.IsFailure)
             return Fail(result.Error!);

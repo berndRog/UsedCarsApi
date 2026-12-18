@@ -19,19 +19,19 @@ Content-Type: application/json
   "id": "{{tDriveId}}",
   "personId": "{{personId}}",
   "carId": "{{carId}}",
-  "start": "2026-10-20T15:00:00Z",
+  "start": "2030-10-20T15:00:00Z",
   "isCompleted": false
 }
 
 ### 409: less than 31 minutes after 15:00. The answer contains
-### "code": "tdrive.car_booked" and "freeFrom": "2026-10-20T15:31:00Z".
+### "code": "tdrive.car_booked" and "freeFrom": "2030-10-20T15:31:00Z".
 POST {{baseUrl}}/tdrives
 Content-Type: application/json
 
 {
   "personId": "{{personId}}",
   "carId": "{{carId}}",
-  "start": "2026-10-20T15:20:00Z",
+  "start": "2030-10-20T15:20:00Z",
   "isCompleted": false
 }
 
@@ -42,11 +42,23 @@ Content-Type: application/json
 {
   "personId": "{{personId}}",
   "carId": "{{carId}}",
-  "start": "2026-10-20T15:31:00Z",
+  "start": "2030-10-20T15:31:00Z",
   "isCompleted": false
 }
 
-### Change without a new start time is always allowed
+### 400: a planned test drive must start in the future.
+### The answer contains "code": "tdrive.start_in_past".
+POST {{baseUrl}}/tdrives
+Content-Type: application/json
+
+{
+  "personId": "{{personId}}",
+  "carId": "{{carId}}",
+  "start": "2020-01-01T10:00:00Z",
+  "isCompleted": false
+}
+
+### Complete the drive. An unchanged start may also lie in the past.
 PUT {{baseUrl}}/tdrives/{{tDriveId}}
 Content-Type: application/json
 
@@ -54,7 +66,7 @@ Content-Type: application/json
   "id": "{{tDriveId}}",
   "personId": "{{personId}}",
   "carId": "{{carId}}",
-  "start": "2026-10-20T15:00:00Z",
+  "start": "2030-10-20T15:00:00Z",
   "isCompleted": true
 }
 

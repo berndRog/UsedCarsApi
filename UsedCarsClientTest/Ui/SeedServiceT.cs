@@ -2,6 +2,7 @@ using System.Net;
 using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using UsedCarsClient.Api.Clients;
+using UsedCarsClient.Core;
 using UsedCarsClient.Seed;
 using UsedCarsClientTest.Fakes;
 
@@ -63,10 +64,23 @@ public sealed class SeedServiceT {
    }
 
    [Fact]
+   public void SeedData_plannedDrivesInFuture_completedInPast() {
+      var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+      // 23:30 UTC is already 18.12. 00:30 in Berlin. The local day counts.
+      var now = new DateTime(2026, 12, 17, 23, 30, 0, DateTimeKind.Utc);
+
+      var drives = SeedData.TDrives(now, berlin);
+
+      drives.Where(d => !d.IsCompleted).Should().HaveCount(2).And.OnlyContain(d => d.Start > now);
+      drives.Where(d => d.IsCompleted).Should().ContainSingle().Which.Start.Should().BeBefore(now);
+      drives.Select(d => LocalTime.Text(d.Start, berlin))
+         .Should().Equal("19.12.2026 10:00", "20.12.2026 14:30", "17.12.2026 16:00");
+   }
+
+   [Fact]
    public void SeedData_hasTheSampleValues() {
       SeedData.People.Should().HaveCount(26);
       SeedData.Cars.Should().HaveCount(7);
-      SeedData.TDrives.Should().HaveCount(3);
       SeedData.People[6].Email.Should().Be("guenter.graf@freenet.de");
       SeedData.People[1].ImageUrl.Should().Be("woman_01.png");
       SeedData.Cars[4].ImageUrls.Should().HaveCount(8).And.EndWith("digit_8.png");

@@ -31,6 +31,18 @@ public sealed class LocalTimeT {
          .Should().Be(new DateTime(2026, 3, 29, 1, 0, 0, DateTimeKind.Utc));
    }
 
+   [Theory]
+   [InlineData("2026-10-20T12:20:45", "2026-10-20T15:00:00")]
+   [InlineData("2026-10-20T12:00:00", "2026-10-20T15:00:00")]
+   [InlineData("2026-10-20T21:30:00", "2026-10-21T00:00:00")]
+   // 01:30 before summer time starts: 02:00 does not exist.
+   [InlineData("2026-03-29T00:30:00", "2026-03-29T03:00:00")]
+   public void NextFullHour_isLocalTime(string utcNow, string expected) {
+      var now = DateTime.SpecifyKind(DateTime.Parse(utcNow), DateTimeKind.Utc);
+
+      LocalTime.NextFullHour(now, Berlin).Should().Be(DateTime.Parse(expected));
+   }
+
    [Fact]
    public void ToUtc_resultIsUtc() {
       LocalTime.ToUtc(new DateTime(2026, 8, 4, 14, 0, 0), Berlin)!.Value.Kind

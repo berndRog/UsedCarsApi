@@ -1,8 +1,10 @@
 using UsedCarsClient.Api.Dtos;
+using UsedCarsClient.Core;
 
 namespace UsedCarsClient.Seed;
 
 // Fixed ids, names and values, so every run creates the same data.
+// Only the test drives depend on the current day.
 // Image values are file names in Seed/Images. SeedService replaces them by URLs.
 public static class SeedData {
    private static readonly string[] FirstNames = [
@@ -67,14 +69,20 @@ public static class SeedData {
       new(Scala, "Scoda", "Scala TSI", 35_500, Images("car_skoda_scala.png", 4), Dagmar)
    ];
 
-   public static IReadOnlyList<TDriveDto> TDrives { get; } = [
-      new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e03"), Frieda, Fiat,
-         new DateTime(2026, 8, 4, 12, 0, 0, DateTimeKind.Utc), false),
-      new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e04"), Frieda, Golf,
-         new DateTime(2026, 8, 6, 8, 30, 0, DateTimeKind.Utc), false),
-      new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e05"), Hanna, Fiat,
-         new DateTime(2026, 8, 7, 14, 0, 0, DateTimeKind.Utc), true)
-   ];
+   // Relative to the current day, because the server rejects planned drives
+   // in the past. Time and zone are parameters, so tests do not need the clock.
+   public static IReadOnlyList<TDriveDto> TDrives(DateTime utcNow, TimeZoneInfo zone) {
+      var today = LocalTime.ToLocal(utcNow, zone).Date;
+      // These times exist every day, the missing hour in spring is at night.
+      DateTime Start(int days, int hour, int minute) =>
+         LocalTime.ToUtc(today.AddDays(days).AddHours(hour).AddMinutes(minute), zone)!.Value;
+
+      return [
+         new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e03"), Frieda, Fiat, Start(1, 10, 0), false),
+         new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e04"), Frieda, Golf, Start(2, 14, 30), false),
+         new(Guid.Parse("50df1fbc-c915-4ce4-8d3e-168fe3013e05"), Hanna, Fiat, Start(-1, 16, 0), true)
+      ];
+   }
 
    // Every car image list: the car photo, then digit_2, digit_3, ...
    private static List<string> Images(string carImage, int count) =>

@@ -84,8 +84,21 @@ are retained when references change and when people or cars are deleted.
 
 ### Test drives
 
+The start of a planned test drive must be **in the future**, that is later
+than the current time of the server.
+
+| Request | Rule |
+|---|---|
+| POST, planned | `start` must be in the future |
+| PUT, planned | `start` must be in the future only if it changes |
+| POST or PUT, completed | `start` may lie in the past |
+
+A past test drive can therefore still be completed or given to another
+person. A violation returns `400` with the code `tdrive.start_in_past`. This
+rule is checked before the 30-minute rule.
+
 The start times of two test drives of the same car lie **more than
-30 minutes** apart. The rule applies to POST and PUT. When a test drive is
+30 minutes** apart. This rule applies to POST and PUT. When a test drive is
 changed, it does not count itself. Completed test drives count as well.
 Other cars do not matter, even for the same person.
 
@@ -104,7 +117,7 @@ A rejection returns `409` with the next free start time in UTC:
   "title": "Conflict",
   "detail": "The car is already booked at this time.",
   "code": "tdrive.car_booked",
-  "freeFrom": "2026-10-20T15:31:00Z"
+  "freeFrom": "2030-10-20T15:31:00Z"
 }
 ```
 
@@ -113,7 +126,7 @@ The unique index on `(CarId, Start)` then prevents only equal start times.
 This is accepted for the teaching project.
 
 `TDriveDto.start` is an ISO-8601 UTC timestamp with `Z`, for example
-`2026-10-20T15:00:00Z`. Values without `DateTimeKind.Utc` return `400`.
+`2030-10-20T15:00:00Z`. Values without `DateTimeKind.Utc` return `400`.
 
 ### Errors
 
@@ -126,6 +139,7 @@ error.
 | 400 | `person.*`, `common.email_invalid`, `common.phone_invalid` | Invalid person data |
 | 400 | `person.image_url_invalid`, `car.image_url_invalid` | No valid reference to an existing image |
 | 400 | `car.*`, `tdrive.*` | Invalid car or test drive data |
+| 400 | `tdrive.start_in_past` | A planned test drive does not start in the future |
 | 400 | `image.required`, `image.too_large`, `image.type_unsupported` | Invalid upload |
 | 404 | `person.not_found`, `car.not_found`, `tdrive.not_found`, `image.not_found` | Resource does not exist |
 | 409 | `person.id_exists`, `car.id_exists`, `tdrive.id_exists` | UUID is already in use |
@@ -158,7 +172,8 @@ the same localhost port can reach the server with `adb reverse tcp:5082 tcp:5082
 [People.http](UsedCarsApi/_5_ApiTest/People.http) and
 [Cars.http](UsedCarsApi/_5_ApiTest/Cars.http) show how to keep, reorder,
 replace or remove references.
-[TDrives.http](UsedCarsApi/_5_ApiTest/TDrives.http) contains a `409` example.
+[TDrives.http](UsedCarsApi/_5_ApiTest/TDrives.http) contains a `409` and a
+`400` example.
 
 ```bash
 dotnet build UsedCarsApi.sln
@@ -210,13 +225,16 @@ Each list needs exactly one request: `GET /people`, `GET /cars/list-items` or
 addresses show the page "Seite nicht gefunden" with the menu and status `404`.
 
 The forms check the input with DataAnnotations. The server checks again and
-alone decides about the 30-minute rule for test drives. Its `code` selects a
-German message, for example for `tdrive.car_booked` with the local time from
-`freeFrom`. Times are UTC in the API and local time in the forms.
+alone decides about the two rules for test drives: a start in the future and
+the gap of 30 minutes. Its `code` selects a German message, for example for `tdrive.car_booked` with the local time from
+`freeFrom`. Times are UTC in the API and local time in the forms. A new test
+drive is prefilled with the next full hour.
 
 The sample data contain 26 people, 7 cars and 3 test drives. The client
 uploads each image from `UsedCarsClient/Seed/Images` once and then creates
 the data through the API. The first error stops the run without rollback.
+The test drives are relative to the current day in local time: two planned
+ones tomorrow and the day after, a completed one yesterday.
 
 ### Photo upload
 

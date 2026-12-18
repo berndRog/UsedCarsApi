@@ -25,9 +25,14 @@ UsedCarsApi ist der Server zum Android-Lehrprojekt A5_13_UsedCarsRetrofit.
 - Nicht referenzierte Bilddateien dürfen liegen bleiben.
 
 ## Probefahrten
+- Der Beginn einer geplanten Probefahrt liegt in der Zukunft, also später
+  als IClock.UtcNow. Beim Ändern gilt das nur, wenn sich der Beginn ändert.
+  Abgeschlossene Probefahrten dürfen in der Vergangenheit liegen. Ein
+  Verstoß liefert 400 mit code tdrive.start_in_past.
 - Zwischen den Startzeiten zweier Probefahrten desselben Autos liegen
-  mehr als 30 Minuten. Die Regel steht in TDriveUseCases.
-- Eine Ablehnung liefert 409 mit code tdrive.car_booked und freeFrom.
+  mehr als 30 Minuten.
+- Beide Regeln stehen in TDriveUseCases. Die Regel zur Zukunft kommt zuerst.
+- Ein belegtes Auto liefert 409 mit code tdrive.car_booked und freeFrom.
 
 ## UsedCarsClient
 - Blazor-Web-App in derselben Solution. Sie verwendet nur die HTTP-API.
@@ -42,7 +47,9 @@ UsedCarsApi ist der Server zum Android-Lehrprojekt A5_13_UsedCarsRetrofit.
 - BaseApiClient.SendAsync liefert immer ein Result. Exceptions erreichen
   die Seiten nicht. Status 0 bedeutet: keine Antwort vom Server.
 - Jede Liste braucht genau eine Anfrage. Die Reihenfolge kommt vom Server.
-- Die Regel mit den 30 Minuten prüft nur der Server.
+- Die Regeln für Probefahrten (Beginn in der Zukunft, 30 Minuten) prüft nur
+  der Server.
+- Eine neue Probefahrt ist mit der nächsten vollen Stunde vorbelegt.
 - Zeiten: UTC in der API, Ortszeit in der Oberfläche. Core/LocalTime
   rechnet um und erkennt die fehlende Stunde mit IsInvalidTime.
 - Bilder: InputFile, sofort nach der Auswahl POST /images, dann nur die
@@ -51,7 +58,8 @@ UsedCarsApi ist der Server zum Android-Lehrprojekt A5_13_UsedCarsRetrofit.
   maxAllowedSize 20 MiB. Während des Uploads InputFile sperren,
   nicht entfernen. Bei "Abbrechen" bleibt das Bild auf dem Server.
 - Beispieldaten: Button auf der Startseite, nur bei GET /people/count = 0.
-  Die Bilder liegen in Seed/Images, nicht in wwwroot.
+  Die Bilder liegen in Seed/Images, nicht in wwwroot. Die Probefahrten
+  liegen relativ zum Tag des Anlegens, in Ortszeit.
 - Alle EditForm mit novalidate, damit nur die deutschen Meldungen
   erscheinen.
 

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using UsedCarsApi;
+using UsedCarsApi._2_BuildingBlocks._1_Ports;
 using UsedCarsApi._4_Infrastructure.Persistence.Database;
 using UsedCarsApi._4_Infrastructure.Storage;
 
@@ -25,6 +26,8 @@ public sealed class UsedCarsApiFactory : WebApplicationFactory<Program> {
    public string ImageDirectory =>
       Path.Combine(TestRootDirectory, "images");
 
+   public TestClock Clock { get; } = new();
+
    public UsedCarsApiFactory() {
       Directory.CreateDirectory(TestRootDirectory);
    }
@@ -40,6 +43,9 @@ public sealed class UsedCarsApiFactory : WebApplicationFactory<Program> {
          services.AddDbContext<AppDbContext>(options =>
             options.UseSqlite($"Data Source={DatabasePath}")
          );
+
+         services.RemoveAll<IClock>();
+         services.AddSingleton<IClock>(Clock);
 
          services.Configure<ImageStorageOptions>(options => {
             options.Directory = ImageDirectory;
@@ -62,5 +68,6 @@ public sealed class UsedCarsApiFactory : WebApplicationFactory<Program> {
  * - WebApplicationFactory startet die reale ASP.NET-Core-Anwendung im Testprozess.
  * - Jede Factory verwendet eine eigene SQLite-Datei.
  * - Datenbank und Bildverzeichnis liegen gemeinsam in einem temporären Testordner.
+ * - Die feste Uhr macht Regeln mit der aktuellen Zeit genau prüfbar.
  * - Das kleine Upload-Limit macht den Größenfehler ohne große Testdatei prüfbar.
  */
