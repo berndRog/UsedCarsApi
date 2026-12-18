@@ -65,8 +65,8 @@ public static class SeedData {
       new(Mokka, "Opel", "Mokka-E", 20_500, Images("car_opel_mokka.png", 5), Berta),
       new(Seat, "Seat", "Ibiza TSI", 28_500, Images("car_seat_ibiza_2025.png", 4), Cord),
       new(Captur, "Renault", "CAPTUR E-Tech", 32_500, Images("car_renault_captur.png", 8), Dagmar),
-      new(E308, "Peugot", "E308", 35_500, Images("car_peugot_e308.png", 5), Dagmar),
-      new(Scala, "Scoda", "Scala TSI", 35_500, Images("car_skoda_scala.png", 4), Dagmar)
+      new(E308, "Peugeot", "E308", 35_500, Images("car_peugot_e308.png", 5), Dagmar),
+      new(Scala, "Skoda", "Scala TSI", 35_500, Images("car_skoda_scala.png", 4), Dagmar)
    ];
 
    // Relative to the current day, because the server rejects planned drives
