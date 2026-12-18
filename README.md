@@ -167,6 +167,80 @@ dotnet test UsedCarsApi.sln
 
 The end-to-end tests use temporary SQLite databases and image directories.
 
+## Web client
+
+`UsedCarsClient` is a Blazor web app in the same solution. It shows, creates,
+changes and deletes people, cars and test drives. It uses only the HTTP API
+and never the database.
+
+### Start
+
+Start the API and the client in two terminals.
+
+```bash
+dotnet run --project UsedCarsApi --launch-profile http
+dotnet run --project UsedCarsClient
+```
+
+| Program | Address |
+|---|---|
+| API | `http://localhost:5082/usedcarsapi/v1` |
+| Web client | `http://localhost:5092` |
+
+The client reads the API address from `UsedCarsApi:BaseUrl` in
+`UsedCarsClient/appsettings.json`. Both use plain HTTP, because the pages
+load images directly from the API and a browser can block HTTP images on an
+HTTPS page.
+
+The whole app uses interactive server rendering without prerendering. The C#
+code runs on the server, so each page loads its data once.
+
+### Pages
+
+| Address | Content |
+|---|---|
+| `/` | links to the three lists, and on an empty server the button "Beispieldaten anlegen" |
+| `/people`, `/cars`, `/tdrives` | list with "Neu", "Ändern" and "Löschen" |
+| `/people/create`, `/people/{id}` | one form to create or change a person, with the cars offered |
+| `/cars/create`, `/cars/{id}` | one form to create or change a car |
+| `/tdrives/create`, `/tdrives/{id}` | one form to create or change a test drive |
+
+Each list needs exactly one request: `GET /people`, `GET /cars/list-items` or
+`GET /tdrives/list-items`. The client keeps the order of the server. Unknown
+addresses show the page "Seite nicht gefunden" with the menu and status `404`.
+
+The forms check the input with DataAnnotations. The server checks again and
+alone decides about the 30-minute rule for test drives. Its `code` selects a
+German message, for example for `tdrive.car_booked` with the local time from
+`freeFrom`. Times are UTC in the API and local time in the forms.
+
+The sample data contain 26 people, 7 cars and 3 test drives. The client
+uploads each image from `UsedCarsClient/Seed/Images` once and then creates
+the data through the API. The first error stops the run without rollback.
+
+### Photo upload
+
+```text
+choose file → POST /images → URL in the form → preview → save
+```
+
+The form uploads a file immediately after it was chosen, because the file
+stays in the browser and the server can only read it while the selection
+exists. The form then only keeps the URL. A person has one photo, a car 1 to
+8 images, and the first image is the main image.
+
+- Accepted files: `.jpg`, `.jpeg`, `.png`, `.webp` up to 20 MiB.
+- The client checks the number of files and the size before it reads a file.
+- Files are sent one after another as a stream in the field `file`.
+- After an error, the images already uploaded stay in the form.
+- If the form is cancelled, the uploaded image stays on the server.
+
+### Tests
+
+`UsedCarsClientTest` replaces the server with a small `HttpMessageHandler`.
+It covers the API clients, the form models, the time conversion and the
+sample data.
+
 ## Database from an older version
 
 Older databases contain absolute image URLs and the old index. Stop the

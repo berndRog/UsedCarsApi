@@ -1,0 +1,175 @@
+@page "/cars/create"
+@page "/cars/{Id:guid}"
+@inherits BasePage
+@inject ICarClient CarClient
+@inject IPersonClient PersonClient
+@inject NavigationManager Navigation
+@inject PageMessage PageMessage
+
+<PageTitle>@Title</PageTitle>
+
+<h1 class="h3 mb-3">@Title</h1>
+
+@if (IsLoading) {
+   <p class="text-muted">Fahrzeug wird geladen …</p>
+}
+else if (LoadError?.Status == 404) {
+   <div class="alert alert-warning" role="alert">Fahrzeug wurde nicht gefunden.</div>
+   <button type="button" class="btn btn-outline-secondary" @onclick="BackToList">Zurück</button>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Fahrzeug konnte nicht geladen werden." OnRetry="LoadAsync" />
+}
+else {
+   <EditForm Model="_model" OnValidSubmit="SaveAsync" Context="form" novalidate>
+      <DataAnnotationsValidator />
+
+      <div class="row gy-3 mb-3" style="max-width: 48rem">
+         <div class="col-md-6">
+            <label class="form-label" for="manufacturer">Hersteller</label>
+            <InputText id="manufacturer" class="form-control" @bind-Value="_model.Manufacturer" />
+            <ValidationMessage For="() => _model.Manufacturer" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="model">Modell</label>
+            <InputText id="model" class="form-control" @bind-Value="_model.Model" />
+            <ValidationMessage For="() => _model.Model" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="price">Preis in Euro (optional)</label>
+            <InputNumber id="price" class="form-control" min="0" step="1" @bind-Value="_model.Price"
+                         ParsingErrorMessage="Bitte eine ganze Zahl eingeben." />
+            <ValidationMessage For="() => _model.Price" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="seller">Verkäufer</label>
+            @if (_peopleError is not null) {
+               <ErrorAlert Error="_peopleError" Fallback="Personen konnten nicht geladen werden." OnRetry="LoadPeopleAsync" />
+            }
+            else {
+               <InputSelect id="seller" class="form-select" @bind-Value="_model.PersonId">
+                  <option value="">Bitte auswählen</option>
+                  @foreach (var person in _people) {
+                     <option value="@person.Id">@person.FirstName @person.LastName</option>
+                  }
+               </InputSelect>
+            }
+            <ValidationMessage For="() => _model.PersonId" />
+         </div>
+
+         <div class="col-12">
+            <label class="form-label">Bilder (mindestens 1, bis zu 8, das erste ist das Hauptbild)</label>
+            <div class="d-flex flex-wrap gap-3 mb-2">
+               @for (var index = 0; index < _model.ImageUrls.Count; index++) {
+                  var position = index;
+                  <div class="text-center">
+                     <img class="photo rounded d-block" src="@_model.ImageUrls[position]" alt="Bild @(position + 1)" />
+                     <small class="text-muted d-block">@(position == 0 ? "Hauptbild" : $"Bild {position + 1}")</small>
+                     <button type="button" class="btn btn-sm btn-outline-danger mt-1"
+                             disabled="@Busy" @onclick="() => RemoveImage(form, position)">
+                        Entfernen
+                     </button>
+                  </div>
+               }
+            </div>
+            <ImageUpload ButtonText="Bilder hinzufügen"
+                         Multiple="true"
+                         MaxCount="CarModel.MaxImages - _model.ImageUrls.Count"
+                         Disabled="_saving"
+                         BusyChanged="busy => _uploading = busy"
+                         OnUploaded="url => AddImage(form, url)" />
+            <ValidationMessage For="() => _model.ImageUrls" />
+         </div>
+      </div>
+
+      <ErrorAlert Error="_saveError" Fallback="Fahrzeug konnte nicht gespeichert werden." />
+
+      <div class="d-flex flex-wrap gap-2">
+         <button type="submit" class="btn btn-primary" disabled="@Busy">
+            @(_saving ? "Wird gespeichert …" : "Speichern")
+         </button>
+         <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="BackToList">
+            Abbrechen
+         </button>
+      </div>
+   </EditForm>
+}
+
+@code {
+   [Parameter]
+   public Guid? Id { get; set; }
+
+   private CarModel _model = new();
+   private Guid _id;
+   private bool _saving;
+   private bool _uploading;
+   private ApiError? _saveError;
+   private IReadOnlyList<PersonDto> _people = [];
+   private ApiError? _peopleError;
+
+   private string Title => Id is null ? "Neues Fahrzeug" : "Fahrzeug ändern";
+
+   private bool Busy => _saving || _uploading;
+
+   protected override async Task OnInitializedAsync() {
+      _id = Id ?? Guid.NewGuid();
+      if (Id is not null)
+         await LoadAsync();
+      await LoadPeopleAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await CarClient.GetByIdAsync(_id);
+      if (result.IsSuccess)
+         _model = CarModel.FromDto(result.Value!);
+      else
+         LoadError = result.Error;
+      StopLoading();
+   }
+
+   // Own retry: the form stays visible if only this list fails.
+   private async Task LoadPeopleAsync() {
+      _peopleError = null;
+      var result = await PersonClient.GetAllAsync();
+      if (result.IsSuccess)
+         _people = result.Value!;
+      else
+         _peopleError = result.Error;
+   }
+
+   private void AddImage(EditContext form, string url) {
+      _model.ImageUrls.Add(url);
+      ImagesChanged(form);
+   }
+
+   private void RemoveImage(EditContext form, int position) {
+      _model.ImageUrls.RemoveAt(position);
+      ImagesChanged(form);
+   }
+
+   // The list has no input field, so the form does not notice the change itself.
+   private static void ImagesChanged(EditContext form) =>
+      form.NotifyFieldChanged(form.Field(nameof(CarModel.ImageUrls)));
+
+   private async Task SaveAsync() {
+      if (Busy) return;
+
+      _saving = true;
+      _saveError = null;
+      var dto = _model.ToDto(_id);
+      var result = Id is null
+         ? await CarClient.CreateAsync(dto)
+         : await CarClient.UpdateAsync(_id, dto);
+      _saving = false;
+
+      if (result.IsFailure) {
+         _saveError = result.Error;
+         return;
+      }
+      PageMessage.Set($"{dto.Manufacturer} {dto.Model} wurde gespeichert.");
+      BackToList();
+   }
+
+   private void BackToList() => Navigation.NavigateTo("cars");
+}

@@ -1,0 +1,30 @@
+@if (Visible) {
+   <div class="modal show-static" tabindex="-1" role="dialog" aria-modal="true">
+      <div class="modal-dialog modal-dialog-centered">
+         <div class="modal-content">
+            <div class="modal-body">@Text</div>
+            <div class="modal-footer">
+               <button type="button" class="btn btn-danger" disabled="@Busy" @onclick="OnConfirm">Ja</button>
+               <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="OnCancel">Abbrechen</button>
+            </div>
+         </div>
+      </div>
+   </div>
+}
+
+@code {
+   [Parameter]
+   public bool Visible { get; set; }
+
+   [Parameter]
+   public string Text { get; set; } = "";
+
+   [Parameter]
+   public bool Busy { get; set; }
+
+   [Parameter]
+   public EventCallback OnConfirm { get; set; }
+
+   [Parameter]
+   public EventCallback OnCancel { get; set; }
+}

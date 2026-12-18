@@ -1,0 +1,39 @@
+@if (Error is not null) {
+   <div class="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+      <span class="me-auto">@Text(Error, Fallback)</span>
+      @if (OnRetry.HasDelegate) {
+         <button type="button" class="btn btn-sm btn-outline-danger" @onclick="OnRetry">
+            Erneut versuchen
+         </button>
+      }
+   </div>
+}
+
+@code {
+   [Parameter]
+   public ApiError? Error { get; set; }
+
+   // Text for all errors without a known code, e.g. "Person konnte nicht gespeichert werden."
+   [Parameter, EditorRequired]
+   public string Fallback { get; set; } = "";
+
+   [Parameter]
+   public EventCallback OnRetry { get; set; }
+
+   // The code decides the text. Title and Detail from the server are English.
+   public static string Text(ApiError error, string fallback) => error.ErrorCode switch {
+      "person.has_relations" =>
+         "Person konnte nicht gelöscht werden. Prüfen Sie Fahrzeuge und Probefahrten.",
+      "car.has_test_drives" =>
+         "Fahrzeug konnte nicht gelöscht werden. Prüfen Sie vorhandene Probefahrten.",
+      "tdrive.car_booked" when error.FreeFrom is { } freeFrom =>
+         "Das Fahrzeug ist zu dieser Zeit schon gebucht. " +
+         $"Es ist frei ab {LocalTime.Text(freeFrom, TimeZoneInfo.Local)}.",
+      "tdrive.car_booked" => "Das Fahrzeug ist zu dieser Zeit schon gebucht.",
+      "image.too_large" => "Das Bild ist größer als 20 MiB.",
+      "image.type_unsupported" => "Nur JPEG, PNG und WebP sind möglich.",
+      "image.too_many" => "Es sind höchstens 8 Bilder möglich.",
+      _ when error.Status == 0 => "Der Server ist nicht erreichbar.",
+      _ => fallback
+   };
+}

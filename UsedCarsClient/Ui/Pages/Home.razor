@@ -1,0 +1,63 @@
+@page "/"
+@inject IPersonClient PersonClient
+@inject SeedService SeedService
+
+<PageTitle>UsedCars</PageTitle>
+
+<h1 class="h3 mb-4">Gebrauchtwagen</h1>
+
+<div class="list-group mb-4" style="max-width: 32rem">
+   <a class="list-group-item list-group-item-action" href="people">Personen</a>
+   <a class="list-group-item list-group-item-action" href="cars">Fahrzeuge</a>
+   <a class="list-group-item list-group-item-action" href="tdrives">Probefahrten</a>
+</div>
+
+@if (_message is not null) {
+   <div class="alert alert-success" role="status">@_message</div>
+}
+
+<ErrorAlert Error="_countError" Fallback="Der Datenbestand konnte nicht geprüft werden." OnRetry="LoadCountAsync" />
+<ErrorAlert Error="_seedError" Fallback="Die Beispieldaten konnten nicht vollständig angelegt werden." />
+
+@* Only an empty server gets sample data. *@
+@if (_count == 0) {
+   <p class="text-muted">Der Server enthält noch keine Daten.</p>
+   <button class="btn btn-primary" disabled="@_seeding" @onclick="SeedAsync">
+      @(_seeding ? "Beispieldaten werden angelegt …" : "Beispieldaten anlegen")
+   </button>
+}
+
+@code {
+   private int? _count;
+   private bool _seeding;
+   private string? _message;
+   private ApiError? _countError;
+   private ApiError? _seedError;
+
+   protected override Task OnInitializedAsync() => LoadCountAsync();
+
+   private async Task LoadCountAsync() {
+      _countError = null;
+      var result = await PersonClient.CountAsync();
+      if (result.IsSuccess)
+         _count = result.Value;
+      else
+         _countError = result.Error;
+   }
+
+   private async Task SeedAsync() {
+      if (_seeding) return;
+
+      _seeding = true;
+      _seedError = null;
+      var result = await SeedService.SeedAsync();
+      _seeding = false;
+
+      if (result.IsSuccess)
+         _message = "Die Beispieldaten wurden angelegt.";
+      else
+         _seedError = result.Error;
+      // After a partial run the server is no longer empty and the button disappears.
+      await LoadCountAsync();
+   }
+}

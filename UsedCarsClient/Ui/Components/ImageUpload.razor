@@ -1,0 +1,153 @@
+@inject IImageClient ImageClient
+
+<div class="position-relative">
+   @* The label is the visible button. The browser's own button has the browser's language. *@
+   <label for="@_inputId"
+          class="btn btn-outline-primary @(Locked ? "disabled" : "")"
+          aria-disabled="@(Locked ? "true" : null)">@ButtonText</label>
+
+   @* Only disabled while busy, never removed: removing it ends the file stream. *@
+   <InputFile @key="_inputKey"
+              id="@_inputId"
+              class="visually-hidden"
+              accept=".jpg,.jpeg,.png,.webp"
+              multiple="@Multiple"
+              disabled="@Locked"
+              OnChange="OnChangeAsync" />
+</div>
+
+@if (_busy) {
+   <div class="form-text">Bild wird hochgeladen …</div>
+}
+
+<div class="mt-2">
+   <ErrorAlert Error="_error" Fallback="Das Bild konnte nicht hochgeladen werden." />
+   @if (_note is not null) {
+      <div class="alert alert-info" role="status">@_note</div>
+   }
+</div>
+
+@code {
+   public const long MaxSize = 20L * 1024 * 1024;
+
+   [Parameter, EditorRequired]
+   public string ButtonText { get; set; } = "";
+
+   [Parameter]
+   public bool Multiple { get; set; }
+
+   // How many files the page still accepts.
+   [Parameter]
+   public int MaxCount { get; set; } = 1;
+
+   [Parameter]
+   public bool Disabled { get; set; }
+
+   [Parameter]
+   public EventCallback<bool> BusyChanged { get; set; }
+
+   // Called once for every stored image with its URL.
+   [Parameter]
+   public EventCallback<string> OnUploaded { get; set; }
+
+   // Unique for each component, so every label opens its own input.
+   private readonly string _inputId = $"image-upload-{Guid.NewGuid():N}";
+
+   private bool _busy;
+   private ApiError? _error;
+   private string? _note;
+   private int _inputKey;
+
+   private bool Locked => _busy || Disabled;
+
+   private async Task OnChangeAsync(InputFileChangeEventArgs e) {
+      _error = null;
+      _note = null;
+
+      if (MaxCount <= 0) {
+         _error = Fail("image.too_many");
+         _inputKey++;
+         return;
+      }
+
+      // Read MaxCount only once: it shrinks with every uploaded image.
+      var files = SelectFiles(e, MaxCount);
+      var skipped = e.FileCount - files.Count;
+
+      await SetBusyAsync(true);
+      try {
+         foreach (var file in files) {
+            // Stop at the first problem. Images stored before stay in the form.
+            if (file.Size > MaxSize) {
+               _error = Fail("image.too_large");
+               break;
+            }
+            if (string.IsNullOrWhiteSpace(file.ContentType)) {
+               _error = Fail("image.type_unsupported");
+               break;
+            }
+
+            // The default limit is 500 KB. The stream is sent, not buffered.
+            await using var stream = file.OpenReadStream(MaxSize);
+            var result = await ImageClient.UploadAsync(stream, file.Name, file.ContentType);
+            if (result.IsFailure) {
+               _error = result.Error;
+               break;
+            }
+            await OnUploaded.InvokeAsync(result.Value!.ImageUrl);
+         }
+
+         // After an error the count would be wrong, so only the error is shown.
+         if (_error is null && skipped > 0) {
+            _note = SkippedText(files.Count, skipped);
+         }
+      }
+      finally {
+         await SetBusyAsync(false);
+         // A new element forgets the selection, so the same file can be chosen again.
+         _inputKey++;
+      }
+   }
+
+   private async Task SetBusyAsync(bool busy) {
+      _busy = busy;
+      await BusyChanged.InvokeAsync(busy);
+   }
+
+   // GetMultipleFiles throws if there are more files than its argument.
+   // So ask for all files first, then keep the first ones.
+   public static IReadOnlyList<IBrowserFile> SelectFiles(InputFileChangeEventArgs e, int maxCount) =>
+      [.. e.GetMultipleFiles(e.FileCount).Take(maxCount)];
+
+   public static string SkippedText(int uploaded, int skipped) =>
+      $"{Images(uploaded)} übernommen. {Images(skipped)} nicht übernommen, " +
+      $"weil höchstens {CarModel.MaxImages} möglich sind.";
+
+   private static string Images(int count) => count == 1 ? "1 Bild wurde" : $"{count} Bilder wurden";
+
+   private static ApiError Fail(string code) => new(0, "Invalid file", ErrorCode: code);
+}
+
+@*
+   Lernziele und Didaktik
+   ----------------------
+   - Ablauf: Datei wählen → POST /images → URL im Formular → Vorschau →
+     Speichern. Person und Fahrzeug speichern nur die URL.
+   - Die gewählte Datei liegt im Browser. Der Server kann sie nur lesen,
+     solange die Auswahl besteht. Darum wird sofort hochgeladen.
+   - InputFile liefert die Datei als Stream über die SignalR-Verbindung. Der
+     Stream wird direkt weitergesendet und nie ganz in den Speicher geladen.
+   - GetMultipleFiles wirft eine Exception, wenn mehr Dateien gewählt sind als
+     erlaubt. Darum werden mit FileCount alle geholt und mit Take die ersten
+     übernommen. Für den Rest erscheint ein Hinweis, kein Fehler.
+   - Size wird vor OpenReadStream geprüft. Sonst gäbe es eine Exception.
+   - Den Text des Datei-Buttons bestimmt der Browser. Darum ist ein Label der
+     sichtbare Button. visually-hidden versteckt InputFile nur optisch, es
+     bleibt für Tastatur und Screenreader erreichbar. Mit d-none ginge das nicht.
+   - Während des Uploads ist InputFile nur gesperrt. Würde die Komponente
+     entfernt, bräche der Datenstrom ab.
+   - Die Komponente meldet jede URL einzeln über OnUploaded. Was mit der URL
+     geschieht (ersetzen oder anhängen), entscheidet die Seite.
+   - Wird ein Formular abgebrochen, bleibt das Bild auf dem Server liegen.
+     Das ist bewusst in Kauf genommen.
+*@

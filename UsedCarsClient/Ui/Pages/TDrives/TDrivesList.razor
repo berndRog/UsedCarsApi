@@ -1,0 +1,116 @@
+@page "/tdrives"
+@inherits BasePage
+@inject ITDriveClient TDriveClient
+@inject PageMessage PageMessage
+
+<PageTitle>Probefahrten</PageTitle>
+
+<h1 class="h3 mb-3">Probefahrten</h1>
+
+<a class="btn btn-primary mb-3" href="tdrives/create">Neu</a>
+
+@if (_message is not null) {
+   <div class="alert alert-success" role="status">@_message</div>
+}
+
+<ErrorAlert Error="_deleteError" Fallback="Probefahrt konnte nicht gelöscht werden." />
+
+@if (IsLoading) {
+   <p class="text-muted">Probefahrten werden geladen …</p>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Probefahrten konnten nicht geladen werden." OnRetry="LoadAsync" />
+}
+else if (_tDrives.Count == 0) {
+   <p>Keine Probefahrten vorhanden.</p>
+}
+else {
+   <div class="table-responsive">
+      <table class="table table-hover align-middle">
+         <thead class="table-light">
+            <tr>
+               <th scope="col">Probefahrt</th>
+               <th scope="col">Beginn</th>
+               <th scope="col">Status</th>
+               <th scope="col"></th>
+            </tr>
+         </thead>
+         <tbody>
+            @* One request: the server sends finished rows in its order. *@
+            @foreach (var tDrive in _tDrives) {
+               <tr @key="tDrive.Id">
+                  <td>@Name(tDrive)</td>
+                  <td>@LocalTime.Text(tDrive.Start, TimeZoneInfo.Local)</td>
+                  <td>
+                     @if (tDrive.IsCompleted) {
+                        <span class="badge text-bg-secondary">Abgeschlossen</span>
+                     }
+                     else {
+                        <span class="badge text-bg-primary">Geplant</span>
+                     }
+                  </td>
+                  <td class="text-end text-nowrap">
+                     <a class="btn btn-sm btn-outline-primary" href="@($"tdrives/{tDrive.Id}")">Ändern</a>
+                     <button class="btn btn-sm btn-outline-danger" @onclick="() => AskDelete(tDrive)">Löschen</button>
+                  </td>
+               </tr>
+            }
+         </tbody>
+      </table>
+   </div>
+}
+
+<ConfirmDialog Visible="_toDelete is not null"
+               Text="@($"Wirklich die Probefahrt {(_toDelete is null ? "" : Name(_toDelete))} löschen?")"
+               Busy="_deleting"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => _toDelete = null" />
+
+@code {
+   private IReadOnlyList<TDriveListItemDto> _tDrives = [];
+   private string? _message;
+   private TDriveListItemDto? _toDelete;
+   private bool _deleting;
+   private ApiError? _deleteError;
+
+   protected override async Task OnInitializedAsync() {
+      _message = PageMessage.Take();
+      await LoadAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await TDriveClient.GetListItemsAsync();
+      if (result.IsSuccess)
+         _tDrives = result.Value!;
+      else
+         LoadError = result.Error;
+      StopLoading();
+   }
+
+   private void AskDelete(TDriveListItemDto tDrive) {
+      _message = null;
+      _deleteError = null;
+      _toDelete = tDrive;
+   }
+
+   private async Task DeleteAsync() {
+      if (_toDelete is null) return;
+
+      var tDrive = _toDelete;
+      _deleting = true;
+      var result = await TDriveClient.DeleteAsync(tDrive.Id);
+      _deleting = false;
+      _toDelete = null;
+
+      if (result.IsFailure) {
+         _deleteError = result.Error;
+         return;
+      }
+      _message = $"Die Probefahrt {Name(tDrive)} wurde gelöscht.";
+      await LoadAsync();
+   }
+
+   private static string Name(TDriveListItemDto tDrive) =>
+      $"{tDrive.DriverFullName} mit {tDrive.CarDisplayName}";
+}

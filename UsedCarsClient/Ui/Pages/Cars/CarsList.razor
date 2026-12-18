@@ -1,0 +1,120 @@
+@page "/cars"
+@inherits BasePage
+@inject ICarClient CarClient
+@inject PageMessage PageMessage
+
+<PageTitle>Fahrzeuge</PageTitle>
+
+<h1 class="h3 mb-3">Fahrzeuge</h1>
+
+<a class="btn btn-primary mb-3" href="cars/create">Neu</a>
+
+@if (_message is not null) {
+   <div class="alert alert-success" role="status">@_message</div>
+}
+
+<ErrorAlert Error="_deleteError" Fallback="Fahrzeug konnte nicht gelöscht werden." />
+
+@if (IsLoading) {
+   <p class="text-muted">Fahrzeuge werden geladen …</p>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Fahrzeuge konnten nicht geladen werden." OnRetry="LoadAsync" />
+}
+else if (_cars.Count == 0) {
+   <p>Keine Fahrzeuge vorhanden.</p>
+}
+else {
+   <div class="table-responsive">
+      <table class="table table-hover align-middle">
+         <thead class="table-light">
+            <tr>
+               <th scope="col">Bild</th>
+               <th scope="col">Fahrzeug</th>
+               <th scope="col">Verkäufer</th>
+               <th scope="col" class="text-end">Preis</th>
+               <th scope="col"></th>
+            </tr>
+         </thead>
+         <tbody>
+            @* One request: the server sends finished rows in its order. *@
+            @foreach (var car in _cars) {
+               <tr @key="car.Id">
+                  <td>
+                     @if (car.PrimaryImageUrl is null) {
+                        <div class="thumb image-placeholder rounded"></div>
+                     }
+                     else {
+                        <img class="thumb rounded" src="@car.PrimaryImageUrl" alt="" />
+                     }
+                  </td>
+                  <td>@car.DisplayName</td>
+                  <td>@(car.SellerFullName ?? "–")</td>
+                  <td class="text-end">@PriceText(car.Price)</td>
+                  <td class="text-end text-nowrap">
+                     <a class="btn btn-sm btn-outline-primary" href="@($"cars/{car.Id}")">Ändern</a>
+                     <button class="btn btn-sm btn-outline-danger" @onclick="() => AskDelete(car)">Löschen</button>
+                  </td>
+               </tr>
+            }
+         </tbody>
+      </table>
+   </div>
+}
+
+<ConfirmDialog Visible="_toDelete is not null"
+               Text="@($"Wirklich {_toDelete?.DisplayName} löschen?")"
+               Busy="_deleting"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => _toDelete = null" />
+
+@code {
+   private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+   private IReadOnlyList<CarListItemDto> _cars = [];
+   private string? _message;
+   private CarListItemDto? _toDelete;
+   private bool _deleting;
+   private ApiError? _deleteError;
+
+   protected override async Task OnInitializedAsync() {
+      _message = PageMessage.Take();
+      await LoadAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await CarClient.GetListItemsAsync();
+      if (result.IsSuccess)
+         _cars = result.Value!;
+      else
+         LoadError = result.Error;
+      StopLoading();
+   }
+
+   private void AskDelete(CarListItemDto car) {
+      _message = null;
+      _deleteError = null;
+      _toDelete = car;
+   }
+
+   private async Task DeleteAsync() {
+      if (_toDelete is null) return;
+
+      var car = _toDelete;
+      _deleting = true;
+      var result = await CarClient.DeleteAsync(car.Id);
+      _deleting = false;
+      _toDelete = null;
+
+      if (result.IsFailure) {
+         _deleteError = result.Error;
+         return;
+      }
+      _message = $"{car.DisplayName} wurde gelöscht.";
+      await LoadAsync();
+   }
+
+   private static string PriceText(int? price) =>
+      price is null ? "–" : price.Value.ToString("N0", German) + " €";
+}

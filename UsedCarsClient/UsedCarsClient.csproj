@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>UsedCarsClient</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Sample images are read from the output folder, not served from wwwroot. -->
+  <ItemGroup>
+    <None Update="Seed\Images\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

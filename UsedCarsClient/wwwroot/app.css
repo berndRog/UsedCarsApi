@@ -1,0 +1,64 @@
+/*
+   Bootstrap provides layout, tables, forms and buttons.
+   This file only adds what Bootstrap does not have.
+*/
+
+.valid.modified:not([type=checkbox]) {
+   outline: 1px solid #26b050;
+}
+
+.invalid {
+   outline: 1px solid #e50000;
+}
+
+.validation-message {
+   color: #dc3545;
+}
+
+/* Same square for an image and its placeholder. */
+.thumb {
+   width: 48px;
+   height: 48px;
+   object-fit: cover;
+}
+
+.photo {
+   width: 128px;
+   height: 128px;
+   object-fit: cover;
+}
+
+.image-placeholder {
+   background: #e9ecef;
+}
+
+/* The file input is hidden, so its label shows the keyboard focus. */
+.btn:has(+ input[type=file]:focus-visible) {
+   outline: 2px solid #0d6efd;
+   outline-offset: 2px;
+}
+
+/* A dialog without Bootstrap JavaScript: visible while it is rendered. */
+.modal.show-static {
+   display: block;
+   background: rgba(0, 0, 0, 0.4);
+}
+
+#blazor-error-ui {
+   display: none;
+   position: fixed;
+   bottom: 0;
+   left: 0;
+   width: 100%;
+   padding: 0.6rem 1.25rem;
+   background: lightyellow;
+   box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+   z-index: 1000;
+}
+
+#blazor-error-ui .dismiss {
+   cursor: pointer;
+   position: absolute;
+   right: 0.75rem;
+   top: 0.5rem;
+}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+   <meta charset="utf-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <base href="/" />
+   <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
+   <link rel="stylesheet" href="app.css" />
+   <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+
+<body>
+   <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+   <script src="lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+   <script src="_framework/blazor.web.js"></script>
+</body>
+
+</html>
+
+@*
+   Lernziele und Didaktik
+   ----------------------
+   - Der Rendermodus wird hier einmal für die ganze App gesetzt. Die Seiten
+     brauchen deshalb kein eigenes @rendermode.
+   - InteractiveServer: Der C#-Code läuft auf dem Server. Der Browser hält
+     eine SignalR-Verbindung und erhält nur die Änderungen am HTML.
+   - prerender: false. Mit Prerendering würde jede Seite zuerst statisch und
+     danach noch einmal interaktiv aufgebaut. Sie würde ihre Daten zweimal
+     laden.
+   - HeadOutlet braucht denselben Modus, damit PageTitle den Titel ändert.
+*@

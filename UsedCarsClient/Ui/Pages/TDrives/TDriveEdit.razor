@@ -1,0 +1,189 @@
+@page "/tdrives/create"
+@page "/tdrives/{Id:guid}"
+@inherits BasePage
+@inject ITDriveClient TDriveClient
+@inject IPersonClient PersonClient
+@inject ICarClient CarClient
+@inject NavigationManager Navigation
+@inject PageMessage PageMessage
+
+<PageTitle>@Title</PageTitle>
+
+<h1 class="h3 mb-3">@Title</h1>
+
+@if (IsLoading) {
+   <p class="text-muted">Probefahrt wird geladen …</p>
+}
+else if (LoadError?.Status == 404) {
+   <div class="alert alert-warning" role="alert">Probefahrt wurde nicht gefunden.</div>
+   <button type="button" class="btn btn-outline-secondary" @onclick="BackToList">Zurück</button>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Probefahrt konnte nicht geladen werden." OnRetry="LoadAsync" />
+}
+else {
+   <EditForm Model="_model" OnValidSubmit="SaveAsync" novalidate>
+      <DataAnnotationsValidator />
+
+      <div class="row gy-3 mb-3" style="max-width: 48rem">
+         <div class="col-md-6">
+            <label class="form-label" for="driver">Fahrer</label>
+            @if (_peopleError is not null) {
+               <ErrorAlert Error="_peopleError" Fallback="Personen konnten nicht geladen werden." OnRetry="LoadPeopleAsync" />
+            }
+            else {
+               <InputSelect id="driver" class="form-select" @bind-Value="_model.PersonId">
+                  <option value="">Bitte auswählen</option>
+                  @foreach (var person in _people) {
+                     <option value="@person.Id">@person.FirstName @person.LastName</option>
+                  }
+               </InputSelect>
+            }
+            <ValidationMessage For="() => _model.PersonId" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="car">Fahrzeug</label>
+            @if (_carsError is not null) {
+               <ErrorAlert Error="_carsError" Fallback="Fahrzeuge konnten nicht geladen werden." OnRetry="LoadCarsAsync" />
+            }
+            else {
+               <InputSelect id="car" class="form-select" @bind-Value="_model.CarId">
+                  <option value="">Bitte auswählen</option>
+                  @foreach (var car in _cars) {
+                     <option value="@car.Id">@car.Manufacturer @car.Model</option>
+                  }
+               </InputSelect>
+            }
+            <ValidationMessage For="() => _model.CarId" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="start">Beginn</label>
+            <InputDate id="start" class="form-control" Type="InputDateType.DateTimeLocal"
+                       @bind-Value="_model.Start"
+                       ParsingErrorMessage="Bitte Datum und Uhrzeit eingeben." />
+            <ValidationMessage For="() => _model.Start" />
+            @if (_startError is not null) {
+               <div class="validation-message">@_startError</div>
+            }
+         </div>
+         <div class="col-md-6 d-flex align-items-end">
+            <div class="form-check">
+               <InputCheckbox id="completed" class="form-check-input" @bind-Value="_model.IsCompleted" />
+               <label class="form-check-label" for="completed">Abgeschlossen</label>
+            </div>
+         </div>
+      </div>
+
+      @* The 30-minute rule is checked by the server only. *@
+      <ErrorAlert Error="_saveError" Fallback="Probefahrt konnte nicht gespeichert werden." />
+
+      <div class="d-flex flex-wrap gap-2">
+         <button type="submit" class="btn btn-primary" disabled="@_saving">
+            @(_saving ? "Wird gespeichert …" : "Speichern")
+         </button>
+         <button type="button" class="btn btn-outline-secondary" disabled="@_saving" @onclick="BackToList">
+            Abbrechen
+         </button>
+      </div>
+   </EditForm>
+}
+
+@code {
+   [Parameter]
+   public Guid? Id { get; set; }
+
+   private TDriveModel _model = new();
+   private Guid _id;
+   private bool _saving;
+   private string? _startError;
+   private ApiError? _saveError;
+   private IReadOnlyList<PersonDto> _people = [];
+   private ApiError? _peopleError;
+   private IReadOnlyList<CarDto> _cars = [];
+   private ApiError? _carsError;
+
+   private string Title => Id is null ? "Neue Probefahrt" : "Probefahrt ändern";
+
+   protected override async Task OnInitializedAsync() {
+      _id = Id ?? Guid.NewGuid();
+      if (Id is null)
+         _model.Start = LocalTime.NowToMinute(TimeZoneInfo.Local);
+      else
+         await LoadAsync();
+      await LoadPeopleAsync();
+      await LoadCarsAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await TDriveClient.GetByIdAsync(_id);
+      if (result.IsSuccess) {
+         var dto = result.Value!;
+         _model = new TDriveModel {
+            PersonId = dto.PersonId,
+            CarId = dto.CarId,
+            Start = LocalTime.ToLocal(dto.Start, TimeZoneInfo.Local),
+            IsCompleted = dto.IsCompleted
+         };
+      }
+      else {
+         LoadError = result.Error;
+      }
+      StopLoading();
+   }
+
+   private async Task LoadPeopleAsync() {
+      _peopleError = null;
+      var result = await PersonClient.GetAllAsync();
+      if (result.IsSuccess)
+         _people = result.Value!;
+      else
+         _peopleError = result.Error;
+   }
+
+   private async Task LoadCarsAsync() {
+      _carsError = null;
+      var result = await CarClient.GetAllAsync();
+      if (result.IsSuccess)
+         _cars = result.Value!;
+      else
+         _carsError = result.Error;
+   }
+
+   private async Task SaveAsync() {
+      if (_saving) return;
+
+      _startError = null;
+      _saveError = null;
+      var start = LocalTime.ToUtc(_model.Start!.Value, TimeZoneInfo.Local);
+      if (start is null) {
+         _startError = "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht.";
+         return;
+      }
+
+      _saving = true;
+      var dto = new TDriveDto(_id, _model.PersonId!.Value, _model.CarId!.Value, start.Value, _model.IsCompleted);
+      var result = Id is null
+         ? await TDriveClient.CreateAsync(dto)
+         : await TDriveClient.UpdateAsync(_id, dto);
+      _saving = false;
+
+      if (result.IsFailure) {
+         _saveError = result.Error;
+         return;
+      }
+      PageMessage.Set(SavedText(dto));
+      BackToList();
+   }
+
+   // The names come from the selection lists. Without them a short text is used.
+   private string SavedText(TDriveDto dto) {
+      var person = _people.FirstOrDefault(p => p.Id == dto.PersonId);
+      var car = _cars.FirstOrDefault(c => c.Id == dto.CarId);
+      return person is null || car is null
+         ? "Die Probefahrt wurde gespeichert."
+         : $"Die Probefahrt {person.FirstName} {person.LastName} mit {car.Manufacturer} {car.Model} wurde gespeichert.";
+   }
+
+   private void BackToList() => Navigation.NavigateTo("tdrives");
+}

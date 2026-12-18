@@ -29,6 +29,32 @@ UsedCarsApi ist der Server zum Android-Lehrprojekt A5_13_UsedCarsRetrofit.
   mehr als 30 Minuten. Die Regel steht in TDriveUseCases.
 - Eine Ablehnung liefert 409 mit code tdrive.car_booked und freeFrom.
 
+## UsedCarsClient
+- Blazor-Web-App in derselben Solution. Sie verwendet nur die HTTP-API.
+- Interactive Server für die ganze App, gesetzt einmal in App.razor.
+  Prerendering ist aus, damit jede Seite ihre Daten nur einmal lädt.
+  Seiten haben kein eigenes @rendermode.
+- Nur HTTP: Client auf http://localhost:5092, API auf
+  http://localhost:5082. Bilder kommen per HTTP von der API.
+- Keine Anmeldung, keine Rollen, keine Feature-Flags, kein Token.
+  ILogger genügt. Keine zusätzlichen NuGet-Pakete.
+- Eigene DTOs, kein Verweis auf das Projekt UsedCarsApi.
+- BaseApiClient.SendAsync liefert immer ein Result. Exceptions erreichen
+  die Seiten nicht. Status 0 bedeutet: keine Antwort vom Server.
+- Jede Liste braucht genau eine Anfrage. Die Reihenfolge kommt vom Server.
+- Die Regel mit den 30 Minuten prüft nur der Server.
+- Zeiten: UTC in der API, Ortszeit in der Oberfläche. Core/LocalTime
+  rechnet um und erkennt die fehlende Stunde mit IsInvalidTime.
+- Bilder: InputFile, sofort nach der Auswahl POST /images, dann nur die
+  URL im Formular. Zu viele Dateien: GetMultipleFiles(FileCount), dann
+  Take(MaxCount) und ein Hinweis. Size vor OpenReadStream prüfen,
+  maxAllowedSize 20 MiB. Während des Uploads InputFile sperren,
+  nicht entfernen. Bei "Abbrechen" bleibt das Bild auf dem Server.
+- Beispieldaten: Button auf der Startseite, nur bei GET /people/count = 0.
+  Die Bilder liegen in Seed/Images, nicht in wwwroot.
+- Alle EditForm mit novalidate, damit nur die deutschen Meldungen
+  erscheinen.
+
 ## Sprache
 - Kommentare im Code: kurzes, einfaches Englisch. Sie erklären das Warum.
 - Block "Lernziele und Didaktik" am Dateiende: einfaches Deutsch.

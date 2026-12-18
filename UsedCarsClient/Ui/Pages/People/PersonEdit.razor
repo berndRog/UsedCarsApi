@@ -1,0 +1,201 @@
+@page "/people/create"
+@page "/people/{Id:guid}"
+@inherits BasePage
+@inject IPersonClient PersonClient
+@inject NavigationManager Navigation
+@inject PageMessage PageMessage
+
+<PageTitle>@Title</PageTitle>
+
+<h1 class="h3 mb-3">@Title</h1>
+
+@if (IsLoading) {
+   <p class="text-muted">Person wird geladen …</p>
+}
+else if (LoadError?.Status == 404) {
+   <div class="alert alert-warning" role="alert">Person wurde nicht gefunden.</div>
+   <button type="button" class="btn btn-outline-secondary" @onclick="BackToList">Zurück</button>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Person konnte nicht geladen werden." OnRetry="LoadAsync" />
+}
+else {
+   <EditForm Model="_model" OnValidSubmit="SaveAsync" novalidate>
+      <DataAnnotationsValidator />
+
+      <div class="row gy-3 mb-3" style="max-width: 48rem">
+         <div class="col-md-6">
+            <label class="form-label" for="firstName">Vorname</label>
+            <InputText id="firstName" class="form-control" @bind-Value="_model.FirstName" />
+            <ValidationMessage For="() => _model.FirstName" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="lastName">Nachname</label>
+            <InputText id="lastName" class="form-control" @bind-Value="_model.LastName" />
+            <ValidationMessage For="() => _model.LastName" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="email">E-Mail (optional)</label>
+            <InputText id="email" type="email" class="form-control" @bind-Value="_model.Email" />
+            <ValidationMessage For="() => _model.Email" />
+         </div>
+         <div class="col-md-6">
+            <label class="form-label" for="phone">Telefon (optional)</label>
+            <InputText id="phone" type="tel" class="form-control" @bind-Value="_model.Phone" />
+            <ValidationMessage For="() => _model.Phone" />
+         </div>
+
+         <div class="col-12">
+            <label class="form-label">Foto (optional)</label>
+            <div class="d-flex flex-wrap align-items-start gap-3">
+               @if (_model.ImageUrl is null) {
+                  <div class="photo image-placeholder rounded"></div>
+               }
+               else {
+                  @* The preview loads the image directly from the API. *@
+                  <img class="photo rounded" src="@_model.ImageUrl" alt="Foto" />
+               }
+               <div class="flex-grow-1">
+                  <ImageUpload ButtonText="Foto auswählen"
+                               Disabled="_saving"
+                               BusyChanged="busy => _uploading = busy"
+                               OnUploaded="url => _model.ImageUrl = url" />
+                  @if (_model.ImageUrl is not null) {
+                     <button type="button" class="btn btn-sm btn-outline-danger"
+                             disabled="@Busy" @onclick="() => _model.ImageUrl = null">
+                        Foto entfernen
+                     </button>
+                  }
+               </div>
+            </div>
+         </div>
+      </div>
+
+      <ErrorAlert Error="_saveError" Fallback="Person konnte nicht gespeichert werden." />
+
+      <div class="d-flex flex-wrap gap-2">
+         <button type="submit" class="btn btn-primary" disabled="@Busy">
+            @(_saving ? "Wird gespeichert …" : "Speichern")
+         </button>
+         <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="BackToList">
+            Abbrechen
+         </button>
+      </div>
+   </EditForm>
+
+   @if (Id is not null) {
+      <section class="mt-5">
+         <h2 class="h5">Angebotene Fahrzeuge</h2>
+         @if (_carsError is not null) {
+            <ErrorAlert Error="_carsError" Fallback="Fahrzeuge konnten nicht geladen werden." OnRetry="LoadCarsAsync" />
+         }
+         else if (_cars is null) {
+            <p class="text-muted">Fahrzeuge werden geladen …</p>
+         }
+         else if (_cars.Count == 0) {
+            <p class="text-muted">Keine Fahrzeuge.</p>
+         }
+         else {
+            <ul class="list-unstyled">
+               @foreach (var car in _cars) {
+                  <li @key="car.Id">
+                     @* A new tab keeps the inputs of this form. *@
+                     <a href="@($"cars/{car.Id}")" target="_blank">@car.Manufacturer @car.Model</a>
+                  </li>
+               }
+            </ul>
+         }
+      </section>
+   }
+}
+
+@code {
+   [Parameter]
+   public Guid? Id { get; set; }
+
+   private PersonModel _model = new();
+   private Guid _id;
+   private bool _saving;
+   private bool _uploading;
+   private ApiError? _saveError;
+   private IReadOnlyList<CarDto>? _cars;
+   private ApiError? _carsError;
+
+   private string Title => Id is null ? "Neue Person" : "Person ändern";
+
+   // Saving and uploading are separate states. Both lock the buttons.
+   private bool Busy => _saving || _uploading;
+
+   protected override async Task OnInitializedAsync() {
+      if (Id is null) {
+         // The client chooses the id once, so a repeated POST cannot create a second person.
+         _id = Guid.NewGuid();
+         return;
+      }
+      _id = Id.Value;
+      await LoadAsync();
+      await LoadCarsAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await PersonClient.GetByIdAsync(_id);
+      if (result.IsSuccess)
+         _model = PersonModel.FromDto(result.Value!);
+      else
+         LoadError = result.Error;
+      StopLoading();
+   }
+
+   private async Task LoadCarsAsync() {
+      _carsError = null;
+      _cars = null;
+      var result = await PersonClient.GetCarsAsync(_id);
+      if (result.IsSuccess)
+         _cars = result.Value!;
+      else
+         _carsError = result.Error;
+   }
+
+   private async Task SaveAsync() {
+      if (Busy) return;
+
+      _saving = true;
+      _saveError = null;
+      var dto = _model.ToDto(_id);
+      var result = Id is null
+         ? await PersonClient.CreateAsync(dto)
+         : await PersonClient.UpdateAsync(_id, dto);
+      _saving = false;
+
+      // On failure the form stays with all inputs.
+      if (result.IsFailure) {
+         _saveError = result.Error;
+         return;
+      }
+      PageMessage.Set($"{dto.FirstName} {dto.LastName} wurde gespeichert.");
+      BackToList();
+   }
+
+   private void BackToList() => Navigation.NavigateTo("people");
+}
+
+@*
+   Lernziele und Didaktik
+   ----------------------
+   - Eine Seite für Anlegen und Ändern: Zwei @page-Direktiven, der Parameter
+     Id ist bei "create" null.
+   - Eine neue Person bekommt ihre Id beim Öffnen der Seite. Ein zweiter
+     Versuch nach einem Fehler sendet dieselbe Id.
+   - EditForm prüft die DataAnnotations im PersonModel. Erst wenn alle Regeln
+     erfüllt sind, ruft es OnValidSubmit auf. Der Server prüft trotzdem noch
+     einmal.
+   - Das Model gehört zur Oberfläche, das DTO zur Schnittstelle. ToDto kürzt
+     Texte und macht aus leeren Feldern null.
+   - Laden, Speichern und Hochladen sind getrennte Zustände. Das Formular
+     bleibt sichtbar, nur die Buttons sind gesperrt.
+   - Bei einem Fehler bleiben alle Eingaben stehen. Bei Erfolg führt die Seite
+     zur Liste. PageMessage trägt die Erfolgsmeldung dorthin.
+   - PUT ersetzt die ganze Person. Darum wird ImageUrl immer mitgesendet,
+     auch als null.
+*@

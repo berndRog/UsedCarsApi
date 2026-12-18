@@ -1,0 +1,115 @@
+@page "/people"
+@inherits BasePage
+@inject IPersonClient PersonClient
+@inject PageMessage PageMessage
+
+<PageTitle>Personen</PageTitle>
+
+<h1 class="h3 mb-3">Personen</h1>
+
+<a class="btn btn-primary mb-3" href="people/create">Neu</a>
+
+@if (_message is not null) {
+   <div class="alert alert-success" role="status">@_message</div>
+}
+
+<ErrorAlert Error="_deleteError" Fallback="Person konnte nicht gelöscht werden." />
+
+@if (IsLoading) {
+   <p class="text-muted">Personen werden geladen …</p>
+}
+else if (LoadError is not null) {
+   <ErrorAlert Error="LoadError" Fallback="Personen konnten nicht geladen werden." OnRetry="LoadAsync" />
+}
+else if (_people.Count == 0) {
+   <p>Keine Personen vorhanden.</p>
+}
+else {
+   <div class="table-responsive">
+      <table class="table table-hover align-middle">
+         <thead class="table-light">
+            <tr>
+               <th scope="col">Foto</th>
+               <th scope="col">Name</th>
+               <th scope="col">E-Mail</th>
+               <th scope="col">Telefon</th>
+               <th scope="col"></th>
+            </tr>
+         </thead>
+         <tbody>
+            @* The server sorts the list. *@
+            @foreach (var person in _people) {
+               <tr @key="person.Id">
+                  <td>
+                     @if (person.ImageUrl is null) {
+                        <div class="thumb image-placeholder rounded"></div>
+                     }
+                     else {
+                        <img class="thumb rounded" src="@person.ImageUrl" alt="" />
+                     }
+                  </td>
+                  <td>@person.FirstName @person.LastName</td>
+                  <td>@(person.Email ?? "–")</td>
+                  <td>@(person.Phone ?? "–")</td>
+                  <td class="text-end text-nowrap">
+                     <a class="btn btn-sm btn-outline-primary" href="@($"people/{person.Id}")">Ändern</a>
+                     <button class="btn btn-sm btn-outline-danger" @onclick="() => AskDelete(person)">Löschen</button>
+                  </td>
+               </tr>
+            }
+         </tbody>
+      </table>
+   </div>
+}
+
+<ConfirmDialog Visible="_toDelete is not null"
+               Text="@($"Wirklich {_toDelete?.FirstName} {_toDelete?.LastName} löschen?")"
+               Busy="_deleting"
+               OnConfirm="DeleteAsync"
+               OnCancel="() => _toDelete = null" />
+
+@code {
+   private IReadOnlyList<PersonDto> _people = [];
+   private string? _message;
+   private PersonDto? _toDelete;
+   private bool _deleting;
+   private ApiError? _deleteError;
+
+   protected override async Task OnInitializedAsync() {
+      _message = PageMessage.Take();
+      await LoadAsync();
+   }
+
+   private async Task LoadAsync() {
+      StartLoading();
+      var result = await PersonClient.GetAllAsync();
+      if (result.IsSuccess)
+         _people = result.Value!;
+      else
+         LoadError = result.Error;
+      StopLoading();
+   }
+
+   private void AskDelete(PersonDto person) {
+      _message = null;
+      _deleteError = null;
+      _toDelete = person;
+   }
+
+   private async Task DeleteAsync() {
+      if (_toDelete is null) return;
+
+      var person = _toDelete;
+      _deleting = true;
+      var result = await PersonClient.DeleteAsync(person.Id);
+      _deleting = false;
+      _toDelete = null;
+
+      if (result.IsFailure) {
+         _deleteError = result.Error;
+         return;
+      }
+      _message = $"{person.FirstName} {person.LastName} wurde gelöscht.";
+      await LoadAsync();
+   }
+}
